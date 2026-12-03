@@ -1,6 +1,6 @@
 // 737 NG FCTM — offline service worker.
 // Bump VERSION whenever any app file changes so installed copies update.
-const VERSION = "fctm-v3";
+const VERSION = "fctm-v4";
 const FILES = ["./", "./index.html", "./station.js", "./sw.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 async function precache() {

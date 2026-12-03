@@ -14,6 +14,8 @@ async function idbDel(k){const d=await db();return new Promise((res)=>{const t=d
 
 async function loadPack(){
   try{const p=await idbGet("pack");if(p&&p.lib&&p.qrh){PACK.data=p;PACK.meta=p.meta||{}}}catch(e){}
+  // Private desktop build: manuals embedded in pack.js next to index.html
+  if(!PACK.data&&window.STATION_EMBED&&window.STATION_EMBED.lib){PACK.data=window.STATION_EMBED;PACK.meta=PACK.data.meta||{};PACK.embedded=true}
   window.dispatchEvent(new Event("packchange"));
 }
 async function importFile(file){
@@ -157,7 +159,7 @@ function renderQRH(){
   const inp=$("#qrhQ");inp.oninput=()=>{const v=inp.value.trim().toLowerCase();$("#qrhRes").innerHTML=v.length<2?"":`<div class="qlist">${q.nnc.filter(c=>c.title.toLowerCase().includes(v)).slice(0,30).map(c=>ckCard(c)).join("")||'<div class="more">No checklist found.</div>'}</div>`};
   $("#resetAll").onclick=()=>{CK={};saveCK();renderQRH()};
 }
-function ckCard(c,quick){const n=c.steps.filter(s=>s.n>0).length;const p=ckProgress(c.id,n);const st=p.d===0?"":p.d>=n?'<span class="ckdone">✓ done</span>':`<span class="ckpart">${p.d}/${n}</span>`;
+function ckCard(c,quick){const n=c.steps.filter(s=>s.n>0).length;const p=ckProgress(c.id,n);const st=n===0?'<span class="ckpart">info</span>':p.d===0?"":p.d>=n?'<span class="ckdone">✓ done</span>':`<span class="ckpart">${p.d}/${n}</span>`;
   return `<a class="ck ${quick?"quick":""}" href="#qrh-${c.id}"><span class="pg">${esc(c.page)}</span><span class="tt">${esc(c.title)}</span>${st}</a>`}
 function stepHTML(b){return b.map(x=>x.sp?'<div class="sp"></div>':`<div class="ln i${x.i||0}">${x.k!==undefined?`<span class="lk">${esc(x.k)}</span><span class="dots"></span><span class="lv">${esc(x.v)}</span>`:`<span>${esc(x.t)}</span>`}${x.r?`<em class="role">${esc(x.r)}</em>`:""}</div>`).join("")}
 function renderChecklist(id){
@@ -168,13 +170,14 @@ function renderChecklist(id){
   <div class="ckHead"><div><div class="eyebrow">NNC ${esc(c.page)} · ${esc(c.sec==="BC"?"Back cover":c.secName)}</div><h2 class="chTitle">${esc(c.title)}</h2></div></div>
   <div class="ckbar"><div class="bar wide"><i id="ckBar"></i></div><span id="ckTxt"></span><button class="btn ghost sm" id="ckReset">Reset</button></div>
   <div class="steps">${c.steps.map((x,k)=>x.n===0?`<div class="info">${stepHTML(x.b)}</div>`:`<button class="step ${s[k]?"done":""}" data-k="${k}"><span class="num">${s[k]?"✓":x.n}</span><div class="body">${stepHTML(x.b)}</div></button>`).join("")}</div>
+  ${tick.length?"":'<div class="tip"><b>Condition only.</b> This checklist has no action steps — see the condition and notes above.</div>'}
   <div class="result" id="ckDone">✓ Checklist complete</div>
-  <div class="pager"><a class="btn ghost" href="#qrh">← QRH index</a><button class="btn" id="ckAll">Mark all done</button></div>
+  <div class="pager"><a class="btn ghost" href="#qrh">← QRH index</a>${tick.length?'<button class="btn" id="ckAll">Mark all done</button>':""}</div>
   <p class="src">Source: your imported QRH. Always confirm against the current approved QRH on board.</p>`;
   const upd=()=>{const st=CK[c.id]||{};const d=tick.filter((x)=>st[c.steps.indexOf(x)]).length;$("#ckBar").style.width=(d/(tick.length||1)*100)+"%";$("#ckTxt").textContent=`${d} / ${tick.length}`;$("#ckDone").className="result"+(d===tick.length&&tick.length?" show pass":"")};
   $("#main").querySelectorAll(".step").forEach(b=>b.onclick=()=>{const k=b.dataset.k;CK[c.id]=CK[c.id]||{};CK[c.id][k]=!CK[c.id][k];saveCK();b.classList.toggle("done",CK[c.id][k]);b.querySelector(".num").textContent=CK[c.id][k]?"✓":c.steps[k].n;if(navigator.vibrate)navigator.vibrate(15);upd()});
   $("#ckReset").onclick=()=>{delete CK[c.id];saveCK();renderChecklist(id)};
-  $("#ckAll").onclick=()=>{CK[c.id]={};c.steps.forEach((x,k)=>{if(x.n>0)CK[c.id][k]=true});saveCK();renderChecklist(id)};
+  if($("#ckAll"))$("#ckAll").onclick=()=>{CK[c.id]={};c.steps.forEach((x,k)=>{if(x.n>0)CK[c.id][k]=true});saveCK();renderChecklist(id)};
   upd();
 }
 function renderNormal(open){
@@ -209,7 +212,7 @@ async function renderData(){
   $("#main").innerHTML=crumbs([["Data pack"]])+`<h2 class="chTitle">Manuals data pack</h2>
   ${d?`<div class="tip"><b>Installed.</b> ${d.qrh.nnc.length} NNCs · ${d.qrh.normal.length} normal checklists · ${d.lib.map(m=>m.name+" "+m.chapters.reduce((a,c)=>a+c.pages.length,0)+"p").join(" · ")}<br><small>${esc((d.meta&&d.meta.source)||"")} · imported ${d.meta&&d.meta.imported?new Date(d.meta.imported).toLocaleString():""} · ${est}</small></div>
   <p>To update to a newer revision, import the new pack — it replaces this one.</p>`:""}
-  ${needPack("The QRH, library and FCTM Extend buttons")}
+  ${PACK.embedded?'<div class="tip"><b>Desktop copy:</b> manuals are built into this folder — nothing to import.</div>':needPack("The QRH, library and FCTM Extend buttons")}
   ${d?'<button class="btn ghost" id="packDel" style="margin-top:14px">Remove data pack from this device</button>':""}`;
   wireImport();const x=$("#packDel");if(x)x.onclick=async()=>{await idbDel("pack");PACK.data=null;renderData();window.dispatchEvent(new Event("packchange"))};
 }

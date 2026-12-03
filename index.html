@@ -768,6 +768,7 @@ async function checkCache(){
   paint();
 }
 function paint(){
+  if(location.protocol==="file:"){netBtn.className="net ready";netBtn.textContent="💻 Local copy";return}
   const online=navigator.onLine;
   netBtn.className="net "+(OFF.ready?"ready":"")+(online?"":" off");
   netBtn.textContent=online?(OFF.ready?"✓ Offline ready":"⇣ Saving…"):(OFF.ready?"✈ Offline":"⚠ Offline");
@@ -816,6 +817,7 @@ checkCache();
   document.getElementById("installX").onclick=()=>{document.getElementById("install").classList.remove("show");try{localStorage.setItem("fctmInstallX","1")}catch(e){}};
 })();
 </script>
+<script src="pack.js" onerror="void 0"></script>
 <script src="station.js"></script>
 <script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man"].includes(h)||h.startsWith("qrh-")||h.startsWith("lib-")||!h)route()});</script>
 </body>

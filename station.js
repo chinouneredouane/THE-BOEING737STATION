@@ -261,32 +261,70 @@ function renderFcomCh(k){
   <div class="pager">${prev?`<a class="btn ghost" href="#fcom-${prev.k.toLowerCase()}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#fcom">← FCOM guide</a>'}${next?`<a class="btn" href="#fcom-${next.k.toLowerCase()}">${esc(next.t)} →</a>`:""}</div>`;
   $("#main").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl});
 }
+const CATD={A:"As stated in remarks",B:"3 calendar days",C:"10 calendar days",D:"120 calendar days"};
+function mmelCards(){return PACK.data&&PACK.data.mmel||[]}
 function renderMmelHome(){
-  const m=manual("mmel");const A=G().mmel;
-  const atas=Object.keys(A.ataNames);
-  $("#main").innerHTML=crumbs([["MMEL guide"]])+`<div class="eyebrow">Master Minimum Equipment List</div><h2 class="chTitle">MMEL guide</h2>
-  ${keyBox(A.general)}${lockNote()}
-  <input class="search" id="mmQ" placeholder="Find an item (e.g. pack, APU, antiskid, 21-51)…"><div id="mmRes"></div>
-  <div class="home-grid" style="margin-top:14px">${atas.map(a=>{const ch=m&&m.chapters.find(x=>x.id==="ata-"+a);const n=ch&&ch.toc?ch.toc.filter(e=>!e.v).length:0;return `<a class="card" href="#mmel-${a}"><div class="eyebrow">ATA ${a}</div><h4>${esc(A.ataNames[a])}</h4><div class="st">${A.ata[a]?"🔑 "+A.ata[a].length+" key point"+(A.ata[a].length>1?"s":"")+" · ":""}${ch?n+" items":""}</div></a>`}).join("")}</div>`;
-  const q=$("#mmQ");q.oninput=()=>{const v=q.value.trim().toLowerCase();if(v.length<2||!m){$("#mmRes").innerHTML="";return}
-    const res=[];m.chapters.forEach((c,ci)=>{if(!c.toc||c.id==="ata-Preamble")return;const a=c.id.slice(4);c.toc.forEach(e=>{const code=a+"-"+e.t;if(res.length<40&&((e.n||"").toLowerCase().includes(v)||code.includes(v)))res.push({ci,e,code})})});
-    $("#mmRes").innerHTML=`<div class="results">${res.map(r=>`<a href="#lib-mmel-${r.ci}-${r.e.pi}" data-hl="${esc(r.e.t)}"><span class="pl">${esc(r.code)}</span><b>${esc(r.e.n)}</b></a>`).join("")||'<div class="more">No item found.</div>'}</div>`;
-    $("#mmRes").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl})};
+  const A=G().mmel;const cards=mmelCards();const atas=Object.keys(A.ataNames);
+  $("#main").innerHTML=crumbs([["MMEL guide"]])+`<div class="eyebrow">Master Minimum Equipment List · 737-800 / -900</div><h2 class="chTitle">MMEL guide</h2>
+  <p class="lead">1 · Pick the ATA chapter &nbsp; 2 · Pick the item &nbsp; 3 · Read category, (M)/(O) and tick the dispatch conditions.</p>
+  ${lockNote()}
+  <input class="search" id="mmQ" placeholder="Search an item (pack, APU, antiskid, 28-02…)"><div id="mmRes"></div>
+  <h3 class="qh">Choose ATA chapter</h3>
+  <div class="ataGrid">${atas.map(a=>{const n=cards.filter(c=>c.a===a).length;return `<a class="ataBtn" href="#mmel-${a}"><b>${a}</b><span>${esc(A.ataNames[a])}</span>${cards.length?`<small>${n} items</small>`:""}</a>`}).join("")}</div>
+  ${keyBox(A.general)}`;
+  const q=$("#mmQ");q.oninput=()=>{const v=q.value.trim().toLowerCase();if(v.length<2||!cards.length){$("#mmRes").innerHTML="";return}
+    const res=cards.map((c,i)=>[c,i]).filter(([c])=>(c.a+"-"+c.s).toLowerCase().includes(v)||(c.n+" "+c.v).toLowerCase().includes(v)).slice(0,40);
+    $("#mmRes").innerHTML=`<div class="results">${res.map(([c,i])=>itemRow(c,i)).join("")||'<div class="more">No item found.</div>'}</div>`};
 }
+function badges(c){return `<span class="cat c${c.c}">Cat ${c.c}</span>${c.f.includes("M")?'<span class="bdg m">(M)</span>':""}${c.f.includes("O")?'<span class="bdg o">(O)</span>':""}${c.er?'<span class="bdg er">No ETOPS</span>':""}`}
+function itemRow(c,i){return `<a class="mItem" href="#mmel-${c.a}-${i}"><span class="pl">${esc(c.a+"-"+c.s)}</span><span class="mt"><b>${esc(c.n)}</b>${c.v?`<small>${esc(c.v)}</small>`:""}</span><span class="bd">${badges(c)}</span></a>`}
 function renderMmelAta(a){
   const A=G().mmel;if(!A.ataNames[a])return renderMmelHome();
-  const m=manual("mmel");const ci=m?m.chapters.findIndex(x=>x.id==="ata-"+a):-1;const ch=ci>=0?m.chapters[ci]:null;
-  const atas=Object.keys(A.ataNames),i=atas.indexOf(a),prev=atas[i-1],next=atas[i+1];
-  let idx="";
-  if(ch&&ch.toc){
-    idx=`<h3 class="qh">📑 Items — tap to open the page</h3><div class="pagelist mmlist">${ch.toc.map(e=>`<a href="#lib-mmel-${ci}-${e.pi}" data-hl="${esc(e.t)}" class="${e.v?"sub":"top"}"><span class="pl">${esc(a+"-"+e.t)}</span>${esc(e.n)}</a>`).join("")}</div>`;
-  }
-  $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a]])+`<div class="eyebrow">MMEL · ATA ${a}</div><h2 class="chTitle">${esc(A.ataNames[a])}</h2>
-  ${keyBox(A.ata[a]||[])}${lockNote()}${idx}
+  const cards=mmelCards();const list=cards.map((c,i)=>[c,i]).filter(([c])=>c.a===a);
+  const atas=Object.keys(A.ataNames),k=atas.indexOf(a),prev=atas[k-1],next=atas[k+1];
+  const groups=[];list.forEach(([c,i])=>{let g=groups.find(x=>x.n===c.n);if(!g){g={n:c.n,items:[]};groups.push(g)}g.items.push([c,i])});
+  $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a]])+`<div class="eyebrow">MMEL · ATA ${a} · 737-800 / -900</div><h2 class="chTitle">${esc(A.ataNames[a])}</h2>
+  ${keyBox(A.ata[a]||[])}${lockNote()}
+  <input class="search" id="ataQ" placeholder="Filter ATA ${a} items…">
+  <div class="legend">${badges({c:"C",f:["M","O"],er:true})} <small>Cat = repair interval · (M) maintenance action · (O) crew procedure</small></div>
+  <div id="ataList">${groups.map(g=>`<details class="sec" ${groups.length<6?"open":""}><summary>${esc(g.n)} <small class="cnt">${g.items.length}</small></summary><div class="secBody">${g.items.map(([c,i])=>itemRow(c,i)).join("")}</div></details>`).join("")||'<p class="more">No 737-800/-900 items in this chapter.</p>'}</div>
   <div class="pager">${prev?`<a class="btn ghost" href="#mmel-${prev}">← ATA ${prev}</a>`:'<a class="btn ghost" href="#mmel">← MMEL guide</a>'}${next?`<a class="btn" href="#mmel-${next}">ATA ${next} →</a>`:""}</div>`;
-  $("#main").querySelectorAll("[data-hl]").forEach(x=>x.onclick=()=>{pendingHL=x.dataset.hl});
+  const f=$("#ataQ");f.oninput=()=>{const v=f.value.toLowerCase();$("#ataList").querySelectorAll("details").forEach(d=>{const hit=d.textContent.toLowerCase().includes(v);d.style.display=hit?"":"none";if(v)d.open=hit})};
 }
-
+function renderMmelItem(a,i){
+  const cards=mmelCards();const c=cards[i];if(!c||c.a!==a)return renderMmelAta(a);
+  const A=G().mmel;const key="mm-"+c.a+"-"+c.s;const st=CK[key]||{};
+  const sib=cards.map((x,j)=>[x,j]).filter(([x])=>x.a===a);const pos=sib.findIndex(([x,j])=>j===i);
+  const prev=sib[pos-1],next=sib[pos+1];
+  const mi=manual("mmel");const ci=mi?mi.chapters.findIndex(x=>x.id==="ata-"+a):-1;
+  const chPage=ci>=0?mi.chapters[ci].pages.findIndex(p=>p.l===c.pg):-1;
+  const steps=c.p.length?c.p:[];
+  $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a,"mmel-"+a],[c.s]])+`
+  <div class="eyebrow">MMEL ${esc(a+"-"+c.s)} · ${esc(A.ataNames[a]||"")}</div>
+  <h2 class="chTitle">${esc(c.n)}</h2>${c.v?`<p class="variant">${esc(c.v)}</p>`:""}
+  <div class="mGrid">
+    <div class="mBox cat c${c.c}"><small>Repair category</small><b>${c.c}</b><span>${CATD[c.c]||""}</span></div>
+    <div class="mBox"><small>Installed</small><b>${esc(c.i)}</b></div>
+    <div class="mBox"><small>Required for dispatch</small><b>${esc(c.q)}</b></div>
+  </div>
+  <div class="mFlags">
+    <div class="flag ${c.f.includes("M")?"on m":""}"><b>(M)</b> ${c.f.includes("M")?"Maintenance action required before dispatch (deactivate / placard / verify per DDG)":"No maintenance procedure"}</div>
+    <div class="flag ${c.f.includes("O")?"on o":""}"><b>(O)</b> ${c.f.includes("O")?"Crew operational procedure required — brief and apply it":"No crew operational procedure"}</div>
+    ${c.er?'<div class="flag on er"><b>ER</b> Relief does not apply to ETOPS (ER) operations</div>':""}
+  </div>
+  ${c.t?`<div class="steps"><div class="info">${esc(c.t)}</div></div>`:(!c.p.length?`<div class="steps"><div class="info">No remarks: the item may be inoperative with no extra conditions, as long as the number required (${esc(c.q)}) is met.</div></div>`:"")}
+  ${steps.length?`<h3 class="qh">✔ Dispatch conditions — tick each one</h3><div class="steps">${steps.map((p,k)=>`<button class="step ${st[k]?"done":""}" data-k="${k}"><span class="num">${st[k]?"✓":String.fromCharCode(97+k)}</span><div class="body">${esc(p)}</div></button>`).join("")}</div>
+  <div class="result" id="mmDone">✓ All conditions met — dispatch relief applies (confirm with your MEL)</div>`:""}
+  ${c.no.length?c.no.map(n=>`<div class="tip"><b>Note</b> ${esc(n.replace(/^NOTE\s*\d?:\s*/,""))}</div>`).join(""):""}
+  <div class="pager">${prev?`<a class="btn ghost" href="#mmel-${a}-${prev[1]}">← ${esc(prev[0].s)}</a>`:`<a class="btn ghost" href="#mmel-${a}">← ATA ${a}</a>`}
+   ${chPage>=0?`<a class="btn ghost" href="#lib-mmel-${ci}-${chPage}" id="openPg">📄 MMEL page ${esc(c.pg)}</a>`:""}
+   ${next?`<a class="btn" href="#mmel-${a}-${next[1]}">${esc(next[0].s)} →</a>`:""}</div>
+  <p class="src">Source: your imported MMEL Rev 61 (FAA). Your airline's approved MEL governs dispatch.</p>`;
+  const upd=()=>{const s2=CK[key]||{};const d=steps.filter((x,k)=>s2[k]).length;const r=$("#mmDone");if(r)r.className="result"+(d===steps.length?" show pass":"")};
+  $("#main").querySelectorAll(".step").forEach(b=>b.onclick=()=>{const k=b.dataset.k;CK[key]=CK[key]||{};CK[key][k]=!CK[key][k];saveCK();b.classList.toggle("done",CK[key][k]);b.querySelector(".num").textContent=CK[key][k]?"✓":String.fromCharCode(97+ +k);upd()});
+  const op=$("#openPg");if(op)op.onclick=()=>{pendingHL=c.s};
+  upd();
+}
 /* ---------- router hook ---------- */
 window.STATION_route=function(id){
   if(id==="qrh")return renderQRH(),true;
@@ -299,6 +337,7 @@ window.STATION_route=function(id){
   if(id==="mmel")return renderMmelHome(),true;
   m=id.match(/^fcom-([a-z0-9]+)$/);if(m)return renderFcomCh(m[1]),true;
   m=id.match(/^mmel-(\d{2})$/);if(m)return renderMmelAta(m[1]),true;
+  m=id.match(/^mmel-(\d{2})-(\d+)$/);if(m)return renderMmelItem(m[1],+m[2]),true;
   if(id==="data")return renderData(),true;
   m=id.match(/^lib-([a-z]+)-(\d+)-(\d+)$/);if(m){const h=pendingHL;pendingHL=null;return renderPage(m[1],+m[2],+m[3],h),true}
   m=id.match(/^lib-([a-z]+)$/);if(m)return renderManual(m[1]),true;

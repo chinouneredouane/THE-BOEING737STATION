@@ -45,7 +45,9 @@ async function unlockPack(pw){
   const file=new File([plain],"pack.json.gz");
   return importFile(file);
 }
-function manual(id){return PACK.data&&PACK.data.lib.find(m=>m.id===id)}
+const PUB={mmel:null,cards:null};
+fetch("mmel.json").then(r=>r.ok?r.json():null).then(d=>{if(d){PUB.mmel=d.lib;PUB.cards=d.cards;window.dispatchEvent(new Event("packchange"))}}).catch(()=>{});
+function manual(id){const m=PACK.data&&PACK.data.lib.find(m=>m.id===id);if(m)return m;if(id==="mmel")return PUB.mmel;return null}
 
 /* ---------- checklist state ---------- */
 let CK={};try{CK=JSON.parse(localStorage.getItem("st737ck")||"{}")}catch(e){}
@@ -240,7 +242,7 @@ async function renderData(){
 /* ---------- FCOM & MMEL guides ---------- */
 const G=()=>window.GUIDES||{fcom:[],mmel:{general:[],ata:{},ataNames:{}}};
 function keyBox(keys){return keys&&keys.length?`<div class="keybox"><div class="kbh">🔑 Key to keep</div><ul>${keys.map(k=>`<li>${k}</li>`).join("")}</ul></div>`:""}
-function lockNote(){return PACK.data?"":`<div class="tip"><b>Index locked.</b> Unlock the manuals to jump straight to each page. <a href="#data">Unlock →</a></div>`}
+function lockNote(mm){return PACK.data||(mm&&PUB.cards)?"":`<div class="tip"><b>Index locked.</b> Unlock the manuals to jump straight to each page. <a href="#data">Unlock →</a></div>`}
 function renderFcomHome(){
   const f=manual("fcom");
   $("#main").innerHTML=crumbs([["FCOM guide"]])+`<div class="eyebrow">Flight Crew Operations Manual</div><h2 class="chTitle">FCOM guide</h2>
@@ -262,12 +264,12 @@ function renderFcomCh(k){
   $("#main").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl});
 }
 const CATD={A:"As stated in remarks",B:"3 calendar days",C:"10 calendar days",D:"120 calendar days"};
-function mmelCards(){return PACK.data&&PACK.data.mmel||[]}
+function mmelCards(){return (PACK.data&&PACK.data.mmel)||PUB.cards||[]}
 function renderMmelHome(){
   const A=G().mmel;const cards=mmelCards();const atas=Object.keys(A.ataNames);
   $("#main").innerHTML=crumbs([["MMEL guide"]])+`<div class="eyebrow">Master Minimum Equipment List · 737-800 / -900</div><h2 class="chTitle">MMEL guide</h2>
   <p class="lead">1 · Pick the ATA chapter &nbsp; 2 · Pick the item &nbsp; 3 · Read category, (M)/(O) and tick the dispatch conditions.</p>
-  ${lockNote()}
+  ${lockNote(1)}
   <input class="search" id="mmQ" placeholder="Search an item (pack, APU, antiskid, 28-02…)"><div id="mmRes"></div>
   <h3 class="qh">Choose ATA chapter</h3>
   <div class="ataGrid">${atas.map(a=>{const n=cards.filter(c=>c.a===a).length;return `<a class="ataBtn" href="#mmel-${a}"><b>${a}</b><span>${esc(A.ataNames[a])}</span>${cards.length?`<small>${n} items</small>`:""}</a>`}).join("")}</div>
@@ -284,7 +286,7 @@ function renderMmelAta(a){
   const atas=Object.keys(A.ataNames),k=atas.indexOf(a),prev=atas[k-1],next=atas[k+1];
   const groups=[];list.forEach(([c,i])=>{let g=groups.find(x=>x.n===c.n);if(!g){g={n:c.n,items:[]};groups.push(g)}g.items.push([c,i])});
   $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a]])+`<div class="eyebrow">MMEL · ATA ${a} · 737-800 / -900</div><h2 class="chTitle">${esc(A.ataNames[a])}</h2>
-  ${keyBox(A.ata[a]||[])}${lockNote()}
+  ${keyBox(A.ata[a]||[])}${lockNote(1)}
   <input class="search" id="ataQ" placeholder="Filter ATA ${a} items…">
   <div class="legend">${badges({c:"C",f:["M","O"],er:true})} <small>Cat = repair interval · (M) maintenance action · (O) crew procedure</small></div>
   <div id="ataList">${groups.map(g=>`<details class="sec" ${groups.length<6?"open":""}><summary>${esc(g.n)} <small class="cnt">${g.items.length}</small></summary><div class="secBody">${g.items.map(([c,i])=>itemRow(c,i)).join("")}</div></details>`).join("")||'<p class="more">No 737-800/-900 items in this chapter.</p>'}</div>
@@ -319,7 +321,7 @@ function renderMmelItem(a,i){
   <div class="pager">${prev?`<a class="btn ghost" href="#mmel-${a}-${prev[1]}">← ${esc(prev[0].s)}</a>`:`<a class="btn ghost" href="#mmel-${a}">← ATA ${a}</a>`}
    ${chPage>=0?`<a class="btn ghost" href="#lib-mmel-${ci}-${chPage}" id="openPg">📄 MMEL page ${esc(c.pg)}</a>`:""}
    ${next?`<a class="btn" href="#mmel-${a}-${next[1]}">${esc(next[0].s)} →</a>`:""}</div>
-  <p class="src">Source: your imported MMEL Rev 61 (FAA). Your airline's approved MEL governs dispatch.</p>`;
+  <p class="src">Source: FAA MMEL B-737 Rev 61. Your airline's approved MEL governs dispatch.</p>`;
   const upd=()=>{const s2=CK[key]||{};const d=steps.filter((x,k)=>s2[k]).length;const r=$("#mmDone");if(r)r.className="result"+(d===steps.length?" show pass":"")};
   $("#main").querySelectorAll(".step").forEach(b=>b.onclick=()=>{const k=b.dataset.k;CK[key]=CK[key]||{};CK[key][k]=!CK[key][k];saveCK();b.classList.toggle("done",CK[key][k]);b.querySelector(".num").textContent=CK[key][k]?"✓":String.fromCharCode(97+ +k);upd()});
   const op=$("#openPg");if(op)op.onclick=()=>{pendingHL=c.s};

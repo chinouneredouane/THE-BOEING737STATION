@@ -236,14 +236,69 @@ async function renderData(){
   wireImport();const x=$("#packDel");if(x)x.onclick=async()=>{await idbDel("pack");PACK.data=null;renderData();window.dispatchEvent(new Event("packchange"))};
 }
 
+
+/* ---------- FCOM & MMEL guides ---------- */
+const G=()=>window.GUIDES||{fcom:[],mmel:{general:[],ata:{},ataNames:{}}};
+function keyBox(keys){return keys&&keys.length?`<div class="keybox"><div class="kbh">🔑 Key to keep</div><ul>${keys.map(k=>`<li>${k}</li>`).join("")}</ul></div>`:""}
+function lockNote(){return PACK.data?"":`<div class="tip"><b>Index locked.</b> Unlock the manuals to jump straight to each page. <a href="#data">Unlock →</a></div>`}
+function renderFcomHome(){
+  const f=manual("fcom");
+  $("#main").innerHTML=crumbs([["FCOM guide"]])+`<div class="eyebrow">Flight Crew Operations Manual</div><h2 class="chTitle">FCOM guide</h2>
+  <p class="lead">Each chapter: the key points to keep, then the full index — tap any item to open that exact page.</p>${lockNote()}
+  <div class="home-grid">${G().fcom.map(c=>{const ch=f&&f.chapters.find(x=>x.id===c.k);return `<a class="card" href="#fcom-${c.k.toLowerCase()}"><div class="eyebrow">${/^\d+$/.test(c.k)?"Chapter "+c.k:c.k}</div><h4>${esc(c.t)}</h4><p>${esc(c.lead)}</p><div class="st">${c.keys.length} key points${ch?" · "+(ch.toc||[]).length+" index items":""}</div></a>`}).join("")}</div>`;
+}
+function renderFcomCh(k){
+  const g=G().fcom.find(x=>x.k.toLowerCase()===k);if(!g)return renderFcomHome();
+  const f=manual("fcom");const ci=f?f.chapters.findIndex(x=>x.id===g.k):-1;const ch=ci>=0?f.chapters[ci]:null;
+  const i=G().fcom.indexOf(g),prev=G().fcom[i-1],next=G().fcom[i+1];
+  let idx="";
+  if(ch&&ch.toc&&ch.toc.length){
+    const groups=[];ch.toc.forEach(e=>{let gp=groups.find(x=>x.s===e.s);if(!gp){gp={s:e.s,items:[]};groups.push(gp)}gp.items.push(e)});
+    idx=`<h3 class="qh">📑 Index — tap to open the page</h3>`+groups.map((gp,n)=>`<details class="sec" ${n===0?"open":""}><summary>${esc((ch.secs&&ch.secs[gp.s])||("Section "+gp.s))} <small class="cnt">${gp.items.length}</small></summary><div class="secBody pagelist">${gp.items.map(e=>`<a href="#lib-fcom-${ci}-${e.pi}" data-hl="${esc(e.t)}" class="${e.v?"sub":""}"><span class="pl">${esc(e.l)}</span>${esc(e.t)}</a>`).join("")}</div></details>`).join("");
+  }else if(ch){idx=`<a class="btn" href="#lib-fcom-${ci}-0">Open chapter →</a>`}
+  $("#main").innerHTML=crumbs([["FCOM guide","fcom"],[g.t]])+`<div class="eyebrow">FCOM · ${/^\d+$/.test(g.k)?"Chapter "+g.k:g.k}</div><h2 class="chTitle">${esc(g.t)}</h2><p class="lead">${esc(g.lead)}</p>
+  ${keyBox(g.keys)}${lockNote()}${idx}
+  <div class="pager">${prev?`<a class="btn ghost" href="#fcom-${prev.k.toLowerCase()}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#fcom">← FCOM guide</a>'}${next?`<a class="btn" href="#fcom-${next.k.toLowerCase()}">${esc(next.t)} →</a>`:""}</div>`;
+  $("#main").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl});
+}
+function renderMmelHome(){
+  const m=manual("mmel");const A=G().mmel;
+  const atas=Object.keys(A.ataNames);
+  $("#main").innerHTML=crumbs([["MMEL guide"]])+`<div class="eyebrow">Master Minimum Equipment List</div><h2 class="chTitle">MMEL guide</h2>
+  ${keyBox(A.general)}${lockNote()}
+  <input class="search" id="mmQ" placeholder="Find an item (e.g. pack, APU, antiskid, 21-51)…"><div id="mmRes"></div>
+  <div class="home-grid" style="margin-top:14px">${atas.map(a=>{const ch=m&&m.chapters.find(x=>x.id==="ata-"+a);const n=ch&&ch.toc?ch.toc.filter(e=>!e.v).length:0;return `<a class="card" href="#mmel-${a}"><div class="eyebrow">ATA ${a}</div><h4>${esc(A.ataNames[a])}</h4><div class="st">${A.ata[a]?"🔑 "+A.ata[a].length+" key point"+(A.ata[a].length>1?"s":"")+" · ":""}${ch?n+" items":""}</div></a>`}).join("")}</div>`;
+  const q=$("#mmQ");q.oninput=()=>{const v=q.value.trim().toLowerCase();if(v.length<2||!m){$("#mmRes").innerHTML="";return}
+    const res=[];m.chapters.forEach((c,ci)=>{if(!c.toc||c.id==="ata-Preamble")return;const a=c.id.slice(4);c.toc.forEach(e=>{const code=a+"-"+e.t;if(res.length<40&&((e.n||"").toLowerCase().includes(v)||code.includes(v)))res.push({ci,e,code})})});
+    $("#mmRes").innerHTML=`<div class="results">${res.map(r=>`<a href="#lib-mmel-${r.ci}-${r.e.pi}" data-hl="${esc(r.e.t)}"><span class="pl">${esc(r.code)}</span><b>${esc(r.e.n)}</b></a>`).join("")||'<div class="more">No item found.</div>'}</div>`;
+    $("#mmRes").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl})};
+}
+function renderMmelAta(a){
+  const A=G().mmel;if(!A.ataNames[a])return renderMmelHome();
+  const m=manual("mmel");const ci=m?m.chapters.findIndex(x=>x.id==="ata-"+a):-1;const ch=ci>=0?m.chapters[ci]:null;
+  const atas=Object.keys(A.ataNames),i=atas.indexOf(a),prev=atas[i-1],next=atas[i+1];
+  let idx="";
+  if(ch&&ch.toc){
+    idx=`<h3 class="qh">📑 Items — tap to open the page</h3><div class="pagelist mmlist">${ch.toc.map(e=>`<a href="#lib-mmel-${ci}-${e.pi}" data-hl="${esc(e.t)}" class="${e.v?"sub":"top"}"><span class="pl">${esc(a+"-"+e.t)}</span>${esc(e.n)}</a>`).join("")}</div>`;
+  }
+  $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a]])+`<div class="eyebrow">MMEL · ATA ${a}</div><h2 class="chTitle">${esc(A.ataNames[a])}</h2>
+  ${keyBox(A.ata[a]||[])}${lockNote()}${idx}
+  <div class="pager">${prev?`<a class="btn ghost" href="#mmel-${prev}">← ATA ${prev}</a>`:'<a class="btn ghost" href="#mmel">← MMEL guide</a>'}${next?`<a class="btn" href="#mmel-${next}">ATA ${next} →</a>`:""}</div>`;
+  $("#main").querySelectorAll("[data-hl]").forEach(x=>x.onclick=()=>{pendingHL=x.dataset.hl});
+}
+
 /* ---------- router hook ---------- */
 window.STATION_route=function(id){
   if(id==="qrh")return renderQRH(),true;
   if(id==="qrh-normal")return renderNormal(null),true;
   if(id==="qrh-man")return renderMan(),true;
-  let m=id.match(/^qrh-nc-(\d+)$/);if(m)return renderNormal(+m[1]),true;
+  let m;m=id.match(/^qrh-nc-(\d+)$/);if(m)return renderNormal(+m[1]),true;
   if(id.startsWith("qrh-nnc-"))return renderChecklist(id.slice(4)),true;
   if(id==="lib")return renderLibHome(),true;
+  if(id==="fcom")return renderFcomHome(),true;
+  if(id==="mmel")return renderMmelHome(),true;
+  m=id.match(/^fcom-([a-z0-9]+)$/);if(m)return renderFcomCh(m[1]),true;
+  m=id.match(/^mmel-(\d{2})$/);if(m)return renderMmelAta(m[1]),true;
   if(id==="data")return renderData(),true;
   m=id.match(/^lib-([a-z]+)-(\d+)-(\d+)$/);if(m){const h=pendingHL;pendingHL=null;return renderPage(m[1],+m[2],+m[3],h),true}
   m=id.match(/^lib-([a-z]+)$/);if(m)return renderManual(m[1]),true;

@@ -205,6 +205,9 @@ pre.layout{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11.5px;l
 .toolCard{display:block;border-radius:14px;padding:16px;text-decoration:none;color:var(--text);border:1px solid var(--line);background:var(--panel)}
 .toolCard.q{background:linear-gradient(135deg,#3a2a0c,#1b232e);border-color:var(--amber)}
 .toolCard.l{background:linear-gradient(135deg,#0f2a3d,#1b232e);border-color:#2b4560}
+.toolCard.f{background:linear-gradient(135deg,#0f2d1f,#1b232e);border-color:rgba(61,220,132,.45)}.toolCard.m{background:linear-gradient(135deg,#2c1838,#1b232e);border-color:rgba(224,124,255,.45)}
+.keybox{background:linear-gradient(180deg,#1d2a17,#151d12);border:1px solid rgba(61,220,132,.45);border-radius:14px;padding:14px 18px;margin:8px 0 18px}.kbh{font-weight:700;color:var(--green);margin-bottom:4px}.keybox ul{margin:6px 0 0;padding-left:20px}.keybox li{margin:6px 0}.keybox b{color:#fff}
+.pagelist a.sub{padding-left:16px;font-size:13.5px;color:#c3cfdb}.mmlist a.top{font-weight:600;border-top:1px solid #2b4560;margin-top:4px}
 .toolCard b{font-size:17px;display:block}.toolCard small{color:#c3cfdb}
 @media (max-width:860px){.top h1{font-size:13px}.prog{display:none}}
 </style>
@@ -623,6 +626,8 @@ function renderNav(filter=""){
   let h=`<a class="navItem ${cur==="home"?"active":""}" href="#home"><span class="navNum">⌂</span><div>Home<small>Overview &amp; progress</small></div></a>
   <a class="navItem ${cur==="qrh"?"active":""}" href="#qrh"><span class="navNum" style="color:var(--amber)">⚡</span><div>QRH<small>Normal &amp; non-normal checklists</small></div></a>
   <a class="navItem ${cur==="lib"?"active":""}" href="#lib"><span class="navNum" style="color:var(--accent)">📚</span><div>Library<small>FCTM · FCOM · AFM · MMEL · W&amp;B</small></div></a>
+  <a class="navItem ${cur==="fcom"?"active":""}" href="#fcom"><span class="navNum" style="color:var(--green)">F</span><div>FCOM guide<small>Key points + page index</small></div></a>
+  <a class="navItem ${cur==="mmel"?"active":""}" href="#mmel"><span class="navNum" style="color:var(--magenta)">M</span><div>MMEL guide<small>Dispatch items by ATA</small></div></a>
   <a class="navItem ${cur==="data"?"active":""}" href="#data"><span class="navNum">⇣</span><div>Data pack<small>Import / update manuals</small></div></a>
   <div style="font-size:11px;color:var(--muted);margin:12px 10px 4px;letter-spacing:1px">FCTM STUDY GUIDE</div>`;
   CH.forEach(c=>{
@@ -660,7 +665,7 @@ function renderHome(){
   <h2 class="chTitle">737 STATION</h2>
   <p class="lead">Eight chapters condensed into study notes with the key numbers, and a <b>chapter check</b> at the end of each. Score <b>75%</b> or more to mark a chapter complete. Your progress is kept in this browser.</p>
   <div class="tip"><b>How to navigate:</b> pick a chapter from the menu or a card below, expand any topic, jump straight to the check from the chapter's chips, and use the search box to find a topic (e.g. “flare”, “V1”, “holding”).</div>
-  <div class="homeTools"><a class="toolCard q" href="#qrh"><b>⚡ QRH</b><small>Normal & non-normal checklists — tap each action to tick it green</small></a><a class="toolCard l" href="#lib"><b>📚 Library</b><small>FCTM · FCOM · AFM · MMEL · W&amp;B — searchable, offline</small></a></div>
+  <div class="homeTools"><a class="toolCard q" href="#qrh"><b>⚡ QRH</b><small>Normal & non-normal checklists — tap each action to tick it green</small></a><a class="toolCard l" href="#lib"><b>📚 Library</b><small>FCTM · FCOM · AFM · MMEL · W&amp;B — searchable, offline</small></a><a class="toolCard f" href="#fcom"><b>📘 FCOM guide</b><small>Key to keep + tap-to-page index</small></a><a class="toolCard m" href="#mmel"><b>📗 MMEL guide</b><small>Dispatch relief by ATA chapter</small></a></div>
   ${window.STATION_hasPack&&window.STATION_hasPack()?"":'<div class="tip"><b>First use:</b> enter the crew password to unlock the QRH, Library and Extend buttons. <a href="#data">Unlock now →</a></div>'}
   <div class="home-grid">${CH.map(c=>{const s=state[c.id];return `<a class="card" href="#${c.id}"><div class="eyebrow">Chapter ${c.n}</div><h4>${c.title}</h4><p>${c.short}</p><div class="st ${s&&s.best>=.75?"ok":""}">${s?(s.best>=.75?"✓ Passed · ":"Best: ")+Math.round(s.best*100)+"%":c.quiz.length+" questions · not started"}</div></a>`}).join("")}</div>
   <p style="margin-top:22px;color:var(--muted);font-size:14px">${done} of ${CH.length} chapters complete. ${done?'<button class="btn ghost" id="reset" style="margin-left:8px;padding:6px 12px;font-size:13px">Reset progress</button>':""}</p>
@@ -762,7 +767,7 @@ async function checkCache(){
     const names=await caches.keys();const name=names.find(n=>n.startsWith("fctm-"));
     if(!name){OFF.ready=false;return paint()}
     const c=await caches.open(name);const keys=await c.keys();
-    const need=["index.html","station.js","sw.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
+    const need=["index.html","guides.js","station.js","sw.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
     const have=need.filter(f=>keys.some(k=>k.url.endsWith("/"+f)));
     OFF.files=have.length;OFF.total=need.length;OFF.ready=have.length===need.length;
   }catch(e){OFF.ready=false}
@@ -819,7 +824,8 @@ checkCache();
 })();
 </script>
 <script src="pack.js" onerror="void 0"></script>
+<script src="guides.js"></script>
 <script src="station.js"></script>
-<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man"].includes(h)||h.startsWith("qrh-")||h.startsWith("lib-")||!h)route()});</script>
+<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man","fcom","mmel"].includes(h)||/^(qrh|lib|fcom|mmel)-/.test(h)||!h)route()});</script>
 </body>
 </html>

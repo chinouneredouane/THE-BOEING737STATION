@@ -249,19 +249,50 @@ function renderFcomHome(){
   <p class="lead">Each chapter: the key points to keep, then the full index — tap any item to open that exact page.</p>${lockNote()}
   <div class="home-grid">${G().fcom.map(c=>{const ch=f&&f.chapters.find(x=>x.id===c.k);return `<a class="card" href="#fcom-${c.k.toLowerCase()}"><div class="eyebrow">${/^\d+$/.test(c.k)?"Chapter "+c.k:c.k}</div><h4>${esc(c.t)}</h4><p>${esc(c.lead)}</p><div class="st">${c.keys.length} key points${ch?" · "+(ch.toc||[]).length+" index items":""}</div></a>`}).join("")}</div>`;
 }
+function secPage(ch,secId){ // first page whose label starts with secId.
+  if(!ch)return -1;return ch.pages.findIndex(p=>p.l&&p.l.startsWith(secId+"."));
+}
+function origBtn(href,label){return href?`<a class="origBtn" href="${href}">📄 ${esc(label)}</a>`:`<a class="origBtn" href="#data">🔒 ${esc(label)} — unlock to read</a>`}
+function diagBlock(key,title){const D=window.ATLAS&&ATLAS.diagrams[key];return D?`<div class="diagWrap"><h3>🧭 ${esc(title)} — at a glance</h3>${D}<small>Simplified training diagram. Use the FCOM for exact architecture.</small></div>`:""}
 function renderFcomCh(k){
   const g=G().fcom.find(x=>x.k.toLowerCase()===k);if(!g)return renderFcomHome();
   const f=manual("fcom");const ci=f?f.chapters.findIndex(x=>x.id===g.k):-1;const ch=ci>=0?f.chapters[ci]:null;
+  const A=(window.ATLAS&&ATLAS.fcom[g.k])||{topics:[]};
   const i=G().fcom.indexOf(g),prev=G().fcom[i-1],next=G().fcom[i+1];
+  const topics=A.topics.map((t,n)=>{const pi=secPage(ch,t.s);return `<details class="sec" id="s-t${n}" ${n===0?"open":""}><summary>${esc(t.t)}</summary><div class="secBody"><ul>${t.p.map(x=>`<li>${x}</li>`).join("")}</ul>${origBtn(ch&&pi>=0?`#lib-fcom-${ci}-${pi}`:null,"Original text — FCOM "+t.s)}</div></details>`}).join("");
   let idx="";
   if(ch&&ch.toc&&ch.toc.length){
     const groups=[];ch.toc.forEach(e=>{let gp=groups.find(x=>x.s===e.s);if(!gp){gp={s:e.s,items:[]};groups.push(gp)}gp.items.push(e)});
-    idx=`<h3 class="qh">📑 Index — tap to open the page</h3>`+groups.map((gp,n)=>`<details class="sec" ${n===0?"open":""}><summary>${esc((ch.secs&&ch.secs[gp.s])||("Section "+gp.s))} <small class="cnt">${gp.items.length}</small></summary><div class="secBody pagelist">${gp.items.map(e=>`<a href="#lib-fcom-${ci}-${e.pi}" data-hl="${esc(e.t)}" class="${e.v?"sub":""}"><span class="pl">${esc(e.l)}</span>${esc(e.t)}</a>`).join("")}</div></details>`).join("");
-  }else if(ch){idx=`<a class="btn" href="#lib-fcom-${ci}-0">Open chapter →</a>`}
-  $("#main").innerHTML=crumbs([["FCOM guide","fcom"],[g.t]])+`<div class="eyebrow">FCOM · ${/^\d+$/.test(g.k)?"Chapter "+g.k:g.k}</div><h2 class="chTitle">${esc(g.t)}</h2><p class="lead">${esc(g.lead)}</p>
-  ${keyBox(g.keys)}${lockNote()}${idx}
-  <div class="pager">${prev?`<a class="btn ghost" href="#fcom-${prev.k.toLowerCase()}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#fcom">← FCOM guide</a>'}${next?`<a class="btn" href="#fcom-${next.k.toLowerCase()}">${esc(next.t)} →</a>`:""}</div>`;
+    idx=`<details class="sec origIdx"><summary>📄 Original text — full chapter index <small class="cnt">${ch.toc.length}</small></summary><div class="secBody">`+groups.map(gp=>`<div class="idxH">${esc((ch.secs&&ch.secs[gp.s])||("Section "+gp.s))}</div><div class="pagelist">${gp.items.map(e=>`<a href="#lib-fcom-${ci}-${e.pi}" data-hl="${esc(e.t)}"><span class="pl">${esc(e.l)}</span>${esc(e.t)}</a>`).join("")}</div>`).join("")+`</div></details>`;
+  }
+  $("#main").innerHTML=`<div class="eyebrow">FCOM · ${/^\d+$/.test(g.k)?"Chapter "+g.k:g.k}</div><h2 class="chTitle">${esc(g.t)}</h2><p class="lead">${esc(g.lead)}</p>
+  ${A.topics.length?`<div class="chips">${A.topics.map((t,n)=>`<button class="chip" data-j="t${n}">${esc(t.t)}</button>`).join("")}<button class="chip" data-j="keys" style="border-color:var(--green);color:var(--green)">🔑 Key to keep</button></div>`:""}
+  ${A.diagram?diagBlock(A.diagram,g.t):""}
+  ${topics}
+  <div id="s-keys">${keyBox(g.keys)}</div>${lockNote()}${idx}
+  <div class="pager">${prev?`<a class="btn ghost" href="#fcom-${prev.k.toLowerCase()}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#home">← Home</a>'}${next?`<a class="btn" href="#fcom-${next.k.toLowerCase()}">${esc(next.t)} →</a>`:""}</div>`;
   $("#main").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl});
+  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth"});window.scrollBy(0,-60)}});
+}
+function libChaptersMatching(mid,re){const m=manual(mid);if(!m)return [];return m.chapters.map((c,ci)=>[c,ci]).filter(([c])=>re.test(c.name))}
+function renderBookCh(kind,i){
+  const L=window.ATLAS&&ATLAS[kind];const g=L&&L[i];if(!g)return location.hash="home";
+  const label=kind==="afm"?"AFM":"W&B";const mid=kind;
+  const chs=libChaptersMatching(mid,g.m);
+  const pages=chs.map(([c,ci])=>`<div class="idxH">${esc(c.name)}</div><div class="pagelist">${dedupeTitles(c.pages).map(([t,pi])=>`<a href="#lib-${mid}-${ci}-${pi}"><span class="pl">${esc(c.pages[pi].l)}</span>${esc(t)}</a>`).join("")}</div>`).join("");
+  const prev=L[i-1],next=L[i+1];
+  $("#main").innerHTML=`<div class="eyebrow">${label} · ${i+1} of ${L.length}</div><h2 class="chTitle">${esc(g.t)}</h2>
+  ${keyBox(g.keys)}${lockNote()}
+  ${chs.length?`<div class="pager" style="justify-content:flex-start;margin:0 0 12px">${origBtn(`#lib-${mid}-${chs[0][1]}-0`,"Open original — start of section")}</div><details class="sec origIdx"><summary>📄 Original text — pages <small class="cnt">${chs.reduce((a,[c])=>a+c.pages.length,0)}</small></summary><div class="secBody">${pages}</div></details>`:""}
+  <div class="pager">${prev?`<a class="btn ghost" href="#${kind}-${i-1}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#home">← Home</a>'}${next?`<a class="btn" href="#${kind}-${i+1}">${esc(next.t)} →</a>`:""}</div>`;
+}
+window.STATION_qrhSections=function(){
+  if(!PACK.data)return [];const out=[];PACK.data.qrh.nnc.forEach(c=>{if(!out.find(x=>x.sec===c.sec))out.push({sec:c.sec,name:c.sec==="BC"?"Back cover (fire on ground, evacuation)":c.secName})});return out;
+};
+function renderQrhSec(sec){
+  if(!PACK.data)return renderQRH();
+  const list=PACK.data.qrh.nnc.filter(c=>c.sec===sec);if(!list.length)return renderQRH();
+  $("#main").innerHTML=crumbs([["QRH","qrh"],[sec==="BC"?"Back cover":"Section "+sec]])+qrhTabs("nnc")+`<div class="eyebrow" style="margin-top:14px">QRH · Non-normal · ${sec==="BC"?"Back cover":"Section "+sec}</div><h2 class="chTitle">${esc(sec==="BC"?"Back cover":list[0].secName)}</h2><div class="qlist">${list.map(c=>ckCard(c)).join("")}</div>`;
 }
 const CATD={A:"As stated in remarks",B:"3 calendar days",C:"10 calendar days",D:"120 calendar days"};
 function mmelCards(){return (PACK.data&&PACK.data.mmel)||PUB.cards||[]}
@@ -341,6 +372,8 @@ window.STATION_route=function(id){
   m=id.match(/^mmel-(\d{2})$/);if(m)return renderMmelAta(m[1]),true;
   m=id.match(/^mmel-(\d{2})-(\d+)$/);if(m)return renderMmelItem(m[1],+m[2]),true;
   if(id==="data")return renderData(),true;
+  m=id.match(/^qrh-sec-(\w+)$/);if(m)return renderQrhSec(m[1]),true;
+  m=id.match(/^(afm|wb)-(\d+)$/);if(m)return renderBookCh(m[1],+m[2]),true;
   m=id.match(/^lib-([a-z]+)-(\d+)-(\d+)$/);if(m){const h=pendingHL;pendingHL=null;return renderPage(m[1],+m[2],+m[3],h),true}
   m=id.match(/^lib-([a-z]+)$/);if(m)return renderManual(m[1]),true;
   return false;

@@ -232,6 +232,24 @@ pre.layout{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11.5px;l
 .flag.on.er{border-color:#ff9ad5;background:rgba(255,154,213,.07);color:var(--text)}.flag.on.er b{color:#ff9ad5}
 .toolCard b{font-size:17px;display:block}.toolCard small{color:#c3cfdb}
 @media (max-width:860px){.top h1{font-size:13px}.prog{display:none}}
+
+.navGroup{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px;color:var(--text);background:none;border:none;text-align:left;margin-top:2px}
+.navGroup:hover{background:var(--panel2)}.navGroup.open{background:#16202b}
+.navGroup small{display:block;color:var(--muted);font-size:11px}.navGroup div{flex:1}
+.navGroup i{font-style:normal;font-family:ui-monospace,monospace;color:var(--accent);font-size:16px;width:16px;text-align:center}
+.navKids{margin:2px 0 6px 18px;border-left:1px solid var(--line);padding-left:6px}
+.navKid{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:7px;color:#c9d4df;text-decoration:none;font-size:13px}
+.navKid:hover{background:var(--panel2)}.navKid.active{background:#1d3347;color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.navKid .knum{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--muted);min-width:24px;flex:none}.navKid .kt{flex:1;min-width:0;line-height:1.35}
+.navKid.done .knum{color:var(--green)}
+.navFoot{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.diagWrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:6px 0 18px}
+.diagWrap h3{margin:0 0 6px;font-size:15px}.diagWrap small{color:var(--muted)}
+svg.diag{width:100%;height:auto;display:block}
+.origBtn{display:inline-flex;gap:6px;align-items:center;margin-top:8px;background:none;border:1px dashed #2b4560;color:var(--accent);border-radius:8px;padding:6px 11px;font:inherit;font-size:12.5px;text-decoration:none}
+.origBtn:hover{border-style:solid}
+.idxH{font-weight:700;font-size:13px;color:var(--accent);margin:12px 0 4px}
+details.origIdx summary{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -642,26 +660,52 @@ const $=s=>document.querySelector(s);
 
 function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"")}
 
+let NAVOPEN=null;
+function navGroupOf(h){
+  if(/^ch\d/.test(h))return "fctm";
+  if(/^fcom/.test(h))return "fcom";
+  if(/^qrh/.test(h))return "qrh";
+  if(/^mmel/.test(h))return "mmel";
+  if(/^afm/.test(h))return "afm";
+  if(/^wb/.test(h))return "wb";
+  return null;
+}
 function renderNav(filter=""){
   const f=filter.trim().toLowerCase();
-  const cur=(location.hash||"#home").slice(1).split("-")[0];
-  let h=`<a class="navItem ${cur==="home"?"active":""}" href="#home"><span class="navNum">⌂</span><div>Home<small>Overview &amp; progress</small></div></a>
-  <a class="navItem ${cur==="qrh"?"active":""}" href="#qrh"><span class="navNum" style="color:var(--amber)">⚡</span><div>QRH<small>Normal &amp; non-normal checklists</small></div></a>
-  <a class="navItem ${cur==="lib"?"active":""}" href="#lib"><span class="navNum" style="color:var(--accent)">📚</span><div>Library<small>FCTM · FCOM · AFM · MMEL · W&amp;B</small></div></a>
-  <a class="navItem ${cur==="fcom"?"active":""}" href="#fcom"><span class="navNum" style="color:var(--green)">F</span><div>FCOM guide<small>Key points + page index</small></div></a>
-  <a class="navItem ${cur==="mmel"?"active":""}" href="#mmel"><span class="navNum" style="color:var(--magenta)">M</span><div>MMEL guide<small>Dispatch items by ATA</small></div></a>
-  <a class="navItem ${cur==="data"?"active":""}" href="#data"><span class="navNum">⇣</span><div>Data pack<small>Import / update manuals</small></div></a>
-  <div style="font-size:11px;color:var(--muted);margin:12px 10px 4px;letter-spacing:1px">FCTM STUDY GUIDE</div>`;
-  CH.forEach(c=>{
-    const secs=c.sections.filter(s=>!f||(s.t+" "+s.b).toLowerCase().includes(f));
-    if(f&&!secs.length&&!c.title.toLowerCase().includes(f))return;
-    const done=state[c.id]&&state[c.id].best>=0.75;
-    h+=`<a class="navItem ${cur===c.id?"active":""} ${done?"done":""}" href="#${c.id}"><span class="navNum">${done?"✓":c.n}</span><div>${c.title}<small>${state[c.id]?"Best "+Math.round(state[c.id].best*100)+"%":c.short}</small></div></a>`;
-    if(f||cur===c.id){
-      h+=`<div class="subnav">`+(f?secs:c.sections).map(s=>`<a href="#${c.id}" data-sec="${slug(s.t)}">${s.t}</a>`).join("")+(f?"":`<a href="#${c.id}" data-sec="quiz" style="color:var(--amber)">✎ Chapter check</a>`)+`</div>`;
+  const hash=(location.hash||"#home").slice(1);
+  const cur=hash.split("-")[0];
+  if(NAVOPEN===null)NAVOPEN=navGroupOf(hash);
+  const G=window.GUIDES||{fcom:[],mmel:{ataNames:{}}};const AT=window.ATLAS||{afm:[],wb:[]};
+  const qsecs=(window.STATION_qrhSections&&window.STATION_qrhSections())||[];
+  const groups=[
+   {id:"fctm",icon:"T",col:"var(--accent)",t:"FCTM",sub:"Training manual · 8 chapters",items:CH.map(c=>({h:c.id,n:c.n,t:c.title,done:state[c.id]&&state[c.id].best>=0.75,ch:c}))},
+   {id:"fcom",icon:"F",col:"var(--green)",t:"FCOM",sub:"Systems · procedures · limits",items:G.fcom.map(c=>({h:"fcom-"+c.k.toLowerCase(),n:c.k,t:c.t}))},
+   {id:"qrh",icon:"⚡",col:"var(--amber)",t:"QRH",sub:"Normal & non-normal checklists",items:[{h:"qrh",n:"⚡",t:"Quick action & index"},{h:"qrh-normal",n:"N",t:"Normal checklists"}].concat(qsecs.map(q=>({h:"qrh-sec-"+q.sec,n:q.sec==="BC"?"BC":q.sec,t:q.name}))).concat([{h:"qrh-man",n:"M",t:"Maneuvers"}])},
+   {id:"mmel",icon:"M",col:"var(--magenta)",t:"MMEL",sub:"Dispatch items by ATA",items:[{h:"mmel",n:"★",t:"How to use · search"}].concat(Object.keys(G.mmel.ataNames).map(a=>({h:"mmel-"+a,n:a,t:G.mmel.ataNames[a]})))},
+   {id:"afm",icon:"A",col:"#ff9ad5",t:"AFM",sub:"Airplane Flight Manual",items:AT.afm.map((x,i)=>({h:"afm-"+i,n:i?(i<5?"S"+i:"Ap"):"0",t:x.t}))},
+   {id:"wb",icon:"W",col:"#c9a6ff",t:"W&B",sub:"Weight & balance manual",items:AT.wb.map((x,i)=>({h:"wb-"+i,n:i+1,t:x.t}))}
+  ];
+  let h=`<a class="navItem ${cur==="home"?"active":""}" href="#home"><span class="navNum">⌂</span><div>Home<small>Overview &amp; progress</small></div></a>`;
+  groups.forEach(g=>{
+    const items=f?g.items.filter(it=>(it.t+" "+(it.ch?it.ch.sections.map(s=>s.t+" "+s.b).join(" "):"")).toLowerCase().includes(f)):g.items;
+    if(f&&!items.length)return;
+    const open=f?true:NAVOPEN===g.id;
+    h+=`<button class="navGroup ${open?"open":""}" data-g="${g.id}"><span class="navNum" style="color:${g.col}">${g.icon}</span><div>${g.t}<small>${g.sub}</small></div><i>${open?"−":"+"}</i></button>`;
+    if(open){
+      h+=`<div class="navKids">`+items.map(it=>{
+        const act=hash===it.h||(it.ch&&cur===it.ch.id);
+        let x=`<a class="navKid ${act?"active":""} ${it.done?"done":""}" href="#${it.h}"><span class="knum">${it.done?"✓":it.n}</span><span class="kt">${it.t}</span></a>`;
+        if(it.ch&&(act||f)){
+          const secs=f?it.ch.sections.filter(s=>(s.t+" "+s.b).toLowerCase().includes(f)):it.ch.sections;
+          x+=`<div class="subnav">`+secs.map(s=>`<a href="#${it.ch.id}" data-sec="${slug(s.t)}">${s.t}</a>`).join("")+(f?"":`<a href="#${it.ch.id}" data-sec="quiz" style="color:var(--amber)">✎ Chapter check</a>`)+`</div>`;
+        }
+        return x}).join("")+`</div>`;
     }
   });
+  h+=`<div class="navFoot"><a class="navItem ${cur==="lib"?"active":""}" href="#lib"><span class="navNum" style="color:var(--accent)">📚</span><div>Library<small>Search all original text</small></div></a>
+  <a class="navItem ${cur==="data"?"active":""}" href="#data"><span class="navNum">🔓</span><div>Data pack<small>Unlock / update manuals</small></div></a></div>`;
   $("#navList").innerHTML=h;
+  $("#navList").querySelectorAll(".navGroup").forEach(b=>b.onclick=()=>{NAVOPEN=NAVOPEN===b.dataset.g?"":b.dataset.g;renderNav($("#search").value)});
   $("#navList").querySelectorAll("[data-sec]").forEach(a=>a.addEventListener("click",e=>{
     const id=a.getAttribute("href").slice(1), sec=a.dataset.sec;
     e.preventDefault();
@@ -767,6 +811,7 @@ function route(){
   const id=(location.hash||"#home").slice(1);
   const c=CH.find(x=>x.id===id);
   if(c)renderChapter(c);else if(!(window.STATION_route&&window.STATION_route(id)))renderHome();
+  const g=navGroupOf(id);if(g)NAVOPEN=g;
   renderNav($("#search").value);
   window.scrollTo(0,0);
 }
@@ -776,7 +821,7 @@ $("#search").addEventListener("keydown",e=>{if(e.key==="Enter"){const t=e.target
 function closeNav(){$("#nav").classList.remove("open");$("#backdrop").classList.remove("show")}
 $("#menuBtn").onclick=()=>{$("#nav").classList.toggle("open");$("#backdrop").classList.toggle("show")};
 $("#backdrop").onclick=closeNav;
-document.addEventListener("click",e=>{if(e.target.closest("#navList .navItem"))closeNav()});
+document.addEventListener("click",e=>{if(e.target.closest("#navList .navItem")||e.target.closest("#navList .navKid"))closeNav()});
 route();
 
 /* ---------- Offline support ---------- */
@@ -847,7 +892,8 @@ checkCache();
 </script>
 <script src="pack.js" onerror="void 0"></script>
 <script src="guides.js"></script>
+<script src="atlas.js"></script>
 <script src="station.js"></script>
-<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man","fcom","mmel"].includes(h)||/^(qrh|lib|fcom|mmel)-/.test(h)||!h)route()});</script>
+<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man","fcom","mmel"].includes(h)||/^(qrh|lib|fcom|mmel|afm|wb)-/.test(h)||!h)route()});</script>
 </body>
 </html>

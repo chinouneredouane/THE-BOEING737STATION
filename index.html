@@ -134,6 +134,7 @@ body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 .topBtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
 .topBtn.qrh{background:#3a2a0c;border-color:var(--amber);color:var(--amber)}
 .topBtn.lib{color:var(--accent)}
+.topBtn.home{cursor:pointer;color:var(--text)}.top h1{flex:0 1 auto}.top .prog{margin-left:auto}
 .extend{margin-top:10px;display:inline-flex;align-items:center;gap:6px;background:none;border:1px dashed #2b4560;color:var(--accent);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
 .extend:hover{border-style:solid}
 .crumbs{font-size:12.5px;color:var(--muted);margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -231,7 +232,7 @@ pre.layout{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11.5px;l
 .flag.on.o{border-color:var(--accent);background:rgba(76,194,255,.08);color:var(--text)}.flag.on.o b{color:var(--accent)}
 .flag.on.er{border-color:#ff9ad5;background:rgba(255,154,213,.07);color:var(--text)}.flag.on.er b{color:#ff9ad5}
 .toolCard b{font-size:17px;display:block}.toolCard small{color:#c3cfdb}
-@media (max-width:860px){.top h1{font-size:13px}.prog{display:none}}
+@media (max-width:860px){.top h1{font-size:13px}.prog{display:none}.topBtn.qrh{margin-left:auto}.topBtn.home{padding:6px 9px}.hl2{display:none}.top{gap:7px;padding-left:12px;padding-right:12px}.top h1{flex:none;overflow:visible}.net{max-width:84px;overflow:hidden;text-overflow:ellipsis;padding:4px 6px}}
 
 .navGroup{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px;color:var(--text);background:none;border:none;text-align:left;margin-top:2px}
 .navGroup:hover{background:var(--panel2)}.navGroup.open{background:#16202b}
@@ -256,6 +257,7 @@ details.origIdx summary{color:var(--accent)}
 <div class="top">
   <button class="menuBtn" id="menuBtn" aria-label="Open chapters">☰</button>
   <h1><span>737</span> STATION</h1>
+  <button class="topBtn home" id="homeBtn" aria-label="Home">⌂<span class="hl2"> Home</span></button>
   <a class="topBtn qrh" href="#qrh">QRH</a><a class="topBtn lib" href="#lib">📚</a>
   <button class="net" id="net" aria-label="Offline status">…</button>
   <div class="prog"><span id="progTxt">0/8</span><div class="bar"><i id="progBar"></i></div></div>
@@ -811,7 +813,7 @@ function route(){
   const id=(location.hash||"#home").slice(1);
   const c=CH.find(x=>x.id===id);
   if(c)renderChapter(c);else if(!(window.STATION_route&&window.STATION_route(id)))renderHome();
-  const g=navGroupOf(id);if(g)NAVOPEN=g;
+  const g=navGroupOf(id);if(g)NAVOPEN=g;else if(id==="home"||!id)NAVOPEN="";
   renderNav($("#search").value);
   window.scrollTo(0,0);
 }
@@ -821,6 +823,7 @@ $("#search").addEventListener("keydown",e=>{if(e.key==="Enter"){const t=e.target
 function closeNav(){$("#nav").classList.remove("open");$("#backdrop").classList.remove("show")}
 $("#menuBtn").onclick=()=>{$("#nav").classList.toggle("open");$("#backdrop").classList.toggle("show")};
 $("#backdrop").onclick=closeNav;
+$("#homeBtn").onclick=()=>{NAVOPEN="";$("#search").value="";closeNav();document.querySelectorAll("details[open]").forEach(d=>d.open=false);if(location.hash==="#home"||!location.hash)route();else location.hash="home";window.scrollTo(0,0);$("#nav").scrollTop=0};
 document.addEventListener("click",e=>{if(e.target.closest("#navList .navItem")||e.target.closest("#navList .navKid"))closeNav()});
 route();
 

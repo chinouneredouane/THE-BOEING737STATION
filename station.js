@@ -32,6 +32,19 @@ async function importFile(file){
   window.dispatchEvent(new Event("packchange"));
   return data;
 }
+async function unlockPack(pw){
+  if(!(window.crypto&&crypto.subtle))throw new Error("Open the app over https (GitHub Pages) to unlock.");
+  const res=await fetch("pack.enc",{cache:"no-cache"}).catch(()=>null)||await caches.match("pack.enc");
+  if(!res||!res.ok)throw new Error("Could not load the encrypted manuals. Connect to the internet once and retry.");
+  const b=new Uint8Array(await res.arrayBuffer());
+  if(String.fromCharCode(...b.slice(0,4))!=="S737")throw new Error("Encrypted pack is damaged.");
+  const salt=b.slice(4,20),iv=b.slice(20,32),ct=b.slice(32);
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw.trim().toUpperCase()),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  let plain;try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ct)}catch(e){throw new Error("Wrong password.")}
+  const file=new File([plain],"pack.json.gz");
+  return importFile(file);
+}
 function manual(id){return PACK.data&&PACK.data.lib.find(m=>m.id===id)}
 
 /* ---------- checklist state ---------- */
@@ -42,12 +55,18 @@ function saveCK(){try{localStorage.setItem("st737ck",JSON.stringify(CK))}catch(e
 function needPack(where){
   return `<div class="emptyPack">
    <div class="bigIcon">⇣</div>
-   <h3>Import your manuals data pack</h3>
-   <p>${where} uses your own copy of the Boeing manuals. Import the <b>737STATION-pack</b> file once — it is saved on this device and works offline in flight.</p>
-   <label class="btn" style="display:inline-block">Choose data pack file<input type="file" id="packFile" accept=".gz,.json,.pack,application/gzip,application/json,application/octet-stream" hidden></label>
+   <h3>Unlock the manuals</h3>
+   <p>${where} uses the training copy of the Boeing manuals. Enter the <b>crew password</b> once — the manuals are unlocked, saved on this device and work offline in flight.</p>
+   <form id="unlockF" class="unlock"><input id="pw" type="password" autocomplete="current-password" autocapitalize="characters" placeholder="Crew password" class="search"><button class="btn" type="submit">Unlock manuals</button></form>
+   <details style="margin-top:14px;text-align:left"><summary style="cursor:pointer;color:var(--muted);font-size:13px">Or import a data pack file</summary>
+   <label class="btn ghost" style="display:inline-block;margin-top:8px">Choose data pack file<input type="file" id="packFile" accept=".gz,.json,.pack,application/gzip,application/json,application/octet-stream" hidden></label></details>
    <div id="packMsg" class="packMsg"></div></div>`;
 }
 function wireImport(){
+  const u=$("#unlockF");
+  if(u)u.onsubmit=async e=>{e.preventDefault();const m=$("#packMsg");m.textContent="Unlocking… (a few seconds)";
+    try{const d=await unlockPack($("#pw").value);m.innerHTML=`<span style="color:var(--green)">✓ Unlocked: ${d.qrh.nnc.length} non-normal checklists and all manuals are now on this device.</span>`;setTimeout(()=>window.dispatchEvent(new HashChangeEvent("hashchange")),800)}
+    catch(err){m.innerHTML=`<span style="color:var(--red)">${esc(err.message)}</span>`}};
   const f=$("#packFile");if(!f)return;
   f.onchange=async()=>{const m=$("#packMsg");m.textContent="Importing…";
     try{const d=await importFile(f.files[0]);m.innerHTML=`<span style="color:var(--green)">✓ Imported: ${d.qrh.nnc.length} non-normal checklists, ${d.lib.reduce((a,x)=>a+x.chapters.reduce((b,c)=>b+c.pages.length,0),0)} manual pages.</span>`;setTimeout(()=>window.dispatchEvent(new HashChangeEvent("hashchange")),700)}

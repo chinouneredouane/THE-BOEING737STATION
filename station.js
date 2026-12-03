@@ -1,0 +1,231 @@
+/* 737 STATION — QRH quick entry, manual library, FCTM "Extend" reader, data-pack import.
+   No manual text ships with the app: each pilot imports their own data pack once,
+   it is stored on the device (IndexedDB) and works offline. */
+(function(){
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const PACK={data:null,meta:null};
+
+/* ---------- IndexedDB ---------- */
+function db(){return new Promise((res,rej)=>{const r=indexedDB.open("station737",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbGet(k){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("kv").objectStore("kv").get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})}
+async function idbSet(k,v){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+async function idbDel(k){const d=await db();return new Promise((res)=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").delete(k);t.oncomplete=()=>res()})}
+
+async function loadPack(){
+  try{const p=await idbGet("pack");if(p&&p.lib&&p.qrh){PACK.data=p;PACK.meta=p.meta||{}}}catch(e){}
+  window.dispatchEvent(new Event("packchange"));
+}
+async function importFile(file){
+  let buf=new Uint8Array(await file.arrayBuffer());
+  if(buf[0]===0x1f&&buf[1]===0x8b){
+    if(!("DecompressionStream" in window))throw new Error("This iOS version cannot unzip the pack. Update iOS (16.4+) or use the uncompressed .json pack.");
+    const ds=new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+    buf=new Uint8Array(await new Response(ds).arrayBuffer());
+  }
+  const data=JSON.parse(new TextDecoder().decode(buf));
+  if(!data.lib||!data.qrh)throw new Error("This file is not a 737 STATION data pack.");
+  data.meta=Object.assign({},data.meta||{},{imported:new Date().toISOString()});
+  await idbSet("pack",data);PACK.data=data;PACK.meta=data.meta;
+  window.dispatchEvent(new Event("packchange"));
+  return data;
+}
+function manual(id){return PACK.data&&PACK.data.lib.find(m=>m.id===id)}
+
+/* ---------- checklist state ---------- */
+let CK={};try{CK=JSON.parse(localStorage.getItem("st737ck")||"{}")}catch(e){}
+function saveCK(){try{localStorage.setItem("st737ck",JSON.stringify(CK))}catch(e){}}
+
+/* ---------- shared UI ---------- */
+function needPack(where){
+  return `<div class="emptyPack">
+   <div class="bigIcon">⇣</div>
+   <h3>Import your manuals data pack</h3>
+   <p>${where} uses your own copy of the Boeing manuals. Import the <b>737STATION-pack</b> file once — it is saved on this device and works offline in flight.</p>
+   <label class="btn" style="display:inline-block">Choose data pack file<input type="file" id="packFile" accept=".gz,.json,.pack,application/gzip,application/json,application/octet-stream" hidden></label>
+   <div id="packMsg" class="packMsg"></div></div>`;
+}
+function wireImport(){
+  const f=$("#packFile");if(!f)return;
+  f.onchange=async()=>{const m=$("#packMsg");m.textContent="Importing…";
+    try{const d=await importFile(f.files[0]);m.innerHTML=`<span style="color:var(--green)">✓ Imported: ${d.qrh.nnc.length} non-normal checklists, ${d.lib.reduce((a,x)=>a+x.chapters.reduce((b,c)=>b+c.pages.length,0),0)} manual pages.</span>`;setTimeout(()=>window.dispatchEvent(new HashChangeEvent("hashchange")),700)}
+    catch(e){m.innerHTML=`<span style="color:var(--red)">${esc(e.message)}</span>`}};
+}
+function crumbs(parts){return `<div class="crumbs">${parts.map(p=>p[1]?`<a href="#${p[1]}">${esc(p[0])}</a>`:`<span>${esc(p[0])}</span>`).join('<i>›</i>')}</div>`}
+
+/* ---------- text rendering ---------- */
+function reflow(lines){
+  const out=[];let para=[];
+  const flush=()=>{if(para.length){out.push(`<p>${esc(para.join(" "))}</p>`);para=[]}};
+  for(let i=0;i<lines.length;i++){
+    const raw=lines[i],s=raw.trim();
+    if(!s){flush();continue}
+    const cols=/\S {3,}\S/.test(s);
+    const bullet=/^([•\-►▪]|\d{1,2}[.)]?\s|[a-z][.)]\s|Note:|Caution:|Warning:|WARNING:|CAUTION:)/.test(s);
+    const next=(lines[i+1]||"").trim();
+    const heading=s.length<64&&!/[.,;:]$/.test(s)&&/^[A-Z]/.test(s)&&next&&!cols&&(next.length>s.length+10)&&para.length===0&&!bullet;
+    if(cols){flush();out.push(`<div class="colrow">${s.split(/ {3,}/).map(c=>`<span>${esc(c)}</span>`).join("")}</div>`);continue}
+    if(heading){flush();out.push(`<h4 class="ph">${esc(s)}</h4>`);continue}
+    if(bullet){flush();para.push(s);continue}
+    para.push(s);
+  }
+  flush();return out.join("");
+}
+function layoutView(lines){return `<pre class="layout">${esc(lines.join("\n"))}</pre>`}
+function isTabular(lines){const n=lines.filter(l=>l.trim()).length||1;return lines.filter(l=>/\S {3,}\S/.test(l.trim())).length/n>0.35}
+let viewMode=null;try{viewMode=localStorage.getItem("st737view")}catch(e){}
+
+/* ---------- LIBRARY ---------- */
+const LIBNOTE={fctm:"Training techniques",fcom:"Systems, procedures, limitations, performance",afm:"Certified limitations & procedures",mmel:"Dispatch with inoperative items",wb:"Loading, CG, fuel, cargo"};
+function renderLibHome(){
+  if(!PACK.data){$("#main").innerHTML=crumbs([["Library"]])+`<h2 class="chTitle">Manual library</h2>`+needPack("The library");wireImport();return}
+  $("#main").innerHTML=crumbs([["Library"]])+`<div class="eyebrow">Your manuals · offline</div><h2 class="chTitle">Manual library</h2>
+  <div class="libSearch"><input class="search" id="libQ" placeholder="Search all manuals (e.g. APU bleed, MEL 21-51, crosswind)…"><div id="libRes"></div></div>
+  <div class="home-grid">${PACK.data.lib.map(m=>`<a class="card" href="#lib-${m.id}"><div class="eyebrow">${esc(m.name)}</div><h4>${esc(m.full)}</h4><p>${LIBNOTE[m.id]||""}</p><div class="st">${m.chapters.length} chapters · ${m.chapters.reduce((a,c)=>a+c.pages.length,0)} pages</div></a>`).join("")}</div>`;
+  wireSearch($("#libQ"),$("#libRes"),null);
+}
+function renderManual(mid){
+  const m=manual(mid);if(!m)return renderLibHome();
+  $("#main").innerHTML=crumbs([["Library","lib"],[m.name]])+`<div class="eyebrow">${esc(m.name)}</div><h2 class="chTitle">${esc(m.full)}</h2>
+  <div class="libSearch"><input class="search" id="libQ" placeholder="Search ${esc(m.name)}…"><div id="libRes"></div></div>
+  <div class="chapList">${m.chapters.map((c,ci)=>`<details class="sec"><summary>${esc(c.name)} <small class="cnt">${c.pages.length} p</small></summary><div class="secBody pagelist">${dedupeTitles(c.pages).map(([t,pi])=>`<a href="#lib-${mid}-${ci}-${pi}"><span class="pl">${esc(c.pages[pi].l)}</span>${esc(t)}</a>`).join("")}</div></details>`).join("")}</div>`;
+  wireSearch($("#libQ"),$("#libRes"),mid);
+}
+function dedupeTitles(pages){const out=[];let last="";pages.forEach((p,i)=>{const t=p.t||("Page "+p.l);if(t!==last){out.push([t,i]);last=t}});return out}
+function renderPage(mid,ci,pi,hl){
+  const m=manual(mid);if(!m)return renderLibHome();
+  const c=m.chapters[ci];if(!c)return renderManual(mid);
+  pi=Math.max(0,Math.min(c.pages.length-1,pi));const p=c.pages[pi];
+  const mode=viewMode||(isTabular(p.x)?"layout":"text");
+  const prev=pi>0?`#lib-${mid}-${ci}-${pi-1}`:(ci>0?`#lib-${mid}-${ci-1}-${m.chapters[ci-1].pages.length-1}`:null);
+  const next=pi<c.pages.length-1?`#lib-${mid}-${ci}-${pi+1}`:(ci<m.chapters.length-1?`#lib-${mid}-${ci+1}-0`:null);
+  $("#main").innerHTML=crumbs([["Library","lib"],[m.name,"lib-"+mid],[c.name]])+`
+  <div class="readerBar"><span class="pl big">${esc(m.name)} ${esc(p.l)}</span>
+   <div class="seg"><button data-m="text" class="${mode==="text"?"on":""}">Text</button><button data-m="layout" class="${mode==="layout"?"on":""}">Original layout</button></div></div>
+  <article class="reader">${mode==="text"?reflow(p.x):layoutView(p.x)}</article>
+  <div class="pager">${prev?`<a class="btn ghost" href="${prev}">← Previous page</a>`:"<span></span>"}${next?`<a class="btn" href="${next}">Next page →</a>`:"<span></span>"}</div>`;
+  $("#main").querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{viewMode=b.dataset.m;try{localStorage.setItem("st737view",viewMode)}catch(e){}renderPage(mid,ci,pi,hl)});
+  if(hl)markText($(".reader"),hl);
+}
+function markText(root,term){
+  if(!root||!term)return;const re=new RegExp("("+term.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi");
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);
+  let first=null;ns.forEach(n=>{if(re.test(n.nodeValue)){const s=document.createElement("span");s.innerHTML=esc(n.nodeValue).replace(re,'<mark class="hl">$1</mark>');n.replaceWith(s);first=first||s}re.lastIndex=0});
+  if(first)setTimeout(()=>first.scrollIntoView({block:"center"}),50);
+}
+let pendingHL=null;
+function wireSearch(inp,out,mid){
+  let t;inp.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{
+    const q=inp.value.trim().toLowerCase();if(q.length<3){out.innerHTML="";return}
+    const res=[];const mans=mid?[manual(mid)]:PACK.data.lib;
+    for(const m of mans){m.chapters.forEach((c,ci)=>c.pages.forEach((p,pi)=>{if(res.length>=60)return;const txt=p.x.join(" ");const k=txt.toLowerCase().indexOf(q);if(k>=0)res.push({m,ci,pi,p,snip:txt.slice(Math.max(0,k-60),k+90).replace(/\s+/g," ")})}))}
+    out.innerHTML=res.length?`<div class="results">${res.map(r=>`<a href="#lib-${r.m.id}-${r.ci}-${r.pi}" data-q="${esc(inp.value.trim())}"><span class="pl">${esc(r.m.name)} ${esc(r.p.l)}</span><b>${esc(r.p.t||"")}</b><small>…${esc(r.snip)}…</small></a>`).join("")}${res.length>=60?'<div class="more">First 60 results — refine your search.</div>':""}</div>`:`<div class="more">No match.</div>`;
+    out.querySelectorAll("a").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.q});
+  },250)};
+}
+
+/* ---------- FCTM extend ---------- */
+const FCTM_CH_IDX=n=>{const m=manual("fctm");if(!m)return -1;return m.chapters.findIndex(c=>c.id===String(n))};
+function findFctmPage(chNum,phrase){
+  const m=manual("fctm");if(!m)return null;const ci=FCTM_CH_IDX(chNum);if(ci<0)return null;
+  const pages=m.chapters[ci].pages;const ph=phrase.toLowerCase();
+  let pi=pages.findIndex(p=>p.x.some(l=>l.trim().toLowerCase().startsWith(ph)&&l.trim().length<ph.length+30)&&!p.x.some(l=>/\. \. \. \./.test(l)));
+  if(pi<0)pi=pages.findIndex(p=>p.x.join(" ").toLowerCase().includes(ph)&&!p.x.some(l=>/\. \. \. \./.test(l)));
+  return {ci,pi:Math.max(0,pi)};
+}
+window.STATION_extend=function(chNum,phrase){
+  if(!PACK.data){location.hash="data";return}
+  const r=findFctmPage(chNum,phrase);if(!r)return;pendingHL=phrase;location.hash=`lib-fctm-${r.ci}-${r.pi}`;
+};
+window.STATION_hasPack=()=>!!PACK.data;
+
+/* ---------- QRH ---------- */
+const QUICK=["Emergency Descent","CABIN ALTITUDE WARNING","ENGINE FIRE or Engine Severe Damage","Loss Of Thrust On Both Engines","Airspeed Unreliable","Engine Limit or Surge or Stall","Runaway Stabilizer","Smoke, Fire or Fumes","APU FIRE","Engine Tailpipe Fire","Aborted Engine Start","ENGINE OVERHEAT","Engine Fire on the Ground","Evacuation"];
+function qrhTabs(active){return `<div class="qtabs"><a href="#qrh" class="${active==="nnc"?"on":""}">Non-Normal</a><a href="#qrh-normal" class="${active==="nc"?"on":""}">Normal</a><a href="#qrh-man" class="${active==="man"?"on":""}">Maneuvers</a></div>`}
+function ckProgress(id,total){const s=CK[id]||{};const d=Object.keys(s).filter(k=>s[k]).length;return {d,total}}
+function renderQRH(){
+  if(!PACK.data){$("#main").innerHTML=crumbs([["QRH"]])+`<h2 class="chTitle">Quick Reference Handbook</h2>`+needPack("The QRH");wireImport();return}
+  const q=PACK.data.qrh;const secs=[];q.nnc.forEach(c=>{let s=secs.find(x=>x.sec===c.sec);if(!s){s={sec:c.sec,name:c.secName,items:[]};secs.push(s)}s.items.push(c)});
+  const quick=QUICK.map(t=>q.nnc.find(c=>c.title.toLowerCase().startsWith(t.toLowerCase()))).filter(Boolean);
+  $("#main").innerHTML=crumbs([["QRH"]])+qrhTabs("nnc")+`
+  <input class="search" id="qrhQ" placeholder="Find a checklist (e.g. PACK, BLEED, hydraulic)…" style="margin-top:12px">
+  <div id="qrhRes"></div>
+  <h3 class="qh">⚡ Quick action</h3><div class="qgrid">${quick.map(c=>ckCard(c,true)).join("")}</div>
+  <h3 class="qh">All non-normal checklists</h3>
+  ${secs.map(s=>`<details class="sec"><summary>${s.sec==="BC"?"Back cover":s.sec+" · "+esc(s.name)} <small class="cnt">${s.items.length}</small></summary><div class="secBody qlist">${s.items.map(c=>ckCard(c)).join("")}</div></details>`).join("")}
+  <button class="btn ghost" id="resetAll" style="margin-top:16px">Reset all ticked checklists</button>`;
+  const inp=$("#qrhQ");inp.oninput=()=>{const v=inp.value.trim().toLowerCase();$("#qrhRes").innerHTML=v.length<2?"":`<div class="qlist">${q.nnc.filter(c=>c.title.toLowerCase().includes(v)).slice(0,30).map(c=>ckCard(c)).join("")||'<div class="more">No checklist found.</div>'}</div>`};
+  $("#resetAll").onclick=()=>{CK={};saveCK();renderQRH()};
+}
+function ckCard(c,quick){const n=c.steps.filter(s=>s.n>0).length;const p=ckProgress(c.id,n);const st=p.d===0?"":p.d>=n?'<span class="ckdone">✓ done</span>':`<span class="ckpart">${p.d}/${n}</span>`;
+  return `<a class="ck ${quick?"quick":""}" href="#qrh-${c.id}"><span class="pg">${esc(c.page)}</span><span class="tt">${esc(c.title)}</span>${st}</a>`}
+function stepHTML(b){return b.map(x=>x.sp?'<div class="sp"></div>':`<div class="ln i${x.i||0}">${x.k!==undefined?`<span class="lk">${esc(x.k)}</span><span class="dots"></span><span class="lv">${esc(x.v)}</span>`:`<span>${esc(x.t)}</span>`}${x.r?`<em class="role">${esc(x.r)}</em>`:""}</div>`).join("")}
+function renderChecklist(id){
+  if(!PACK.data)return renderQRH();
+  const c=PACK.data.qrh.nnc.find(x=>x.id===id);if(!c)return renderQRH();
+  const s=CK[c.id]||{};const tick=c.steps.filter(x=>x.n>0);
+  $("#main").innerHTML=crumbs([["QRH","qrh"],[c.page]])+`
+  <div class="ckHead"><div><div class="eyebrow">NNC ${esc(c.page)} · ${esc(c.sec==="BC"?"Back cover":c.secName)}</div><h2 class="chTitle">${esc(c.title)}</h2></div></div>
+  <div class="ckbar"><div class="bar wide"><i id="ckBar"></i></div><span id="ckTxt"></span><button class="btn ghost sm" id="ckReset">Reset</button></div>
+  <div class="steps">${c.steps.map((x,k)=>x.n===0?`<div class="info">${stepHTML(x.b)}</div>`:`<button class="step ${s[k]?"done":""}" data-k="${k}"><span class="num">${s[k]?"✓":x.n}</span><div class="body">${stepHTML(x.b)}</div></button>`).join("")}</div>
+  <div class="result" id="ckDone">✓ Checklist complete</div>
+  <div class="pager"><a class="btn ghost" href="#qrh">← QRH index</a><button class="btn" id="ckAll">Mark all done</button></div>
+  <p class="src">Source: your imported QRH. Always confirm against the current approved QRH on board.</p>`;
+  const upd=()=>{const st=CK[c.id]||{};const d=tick.filter((x)=>st[c.steps.indexOf(x)]).length;$("#ckBar").style.width=(d/(tick.length||1)*100)+"%";$("#ckTxt").textContent=`${d} / ${tick.length}`;$("#ckDone").className="result"+(d===tick.length&&tick.length?" show pass":"")};
+  $("#main").querySelectorAll(".step").forEach(b=>b.onclick=()=>{const k=b.dataset.k;CK[c.id]=CK[c.id]||{};CK[c.id][k]=!CK[c.id][k];saveCK();b.classList.toggle("done",CK[c.id][k]);b.querySelector(".num").textContent=CK[c.id][k]?"✓":c.steps[k].n;if(navigator.vibrate)navigator.vibrate(15);upd()});
+  $("#ckReset").onclick=()=>{delete CK[c.id];saveCK();renderChecklist(id)};
+  $("#ckAll").onclick=()=>{CK[c.id]={};c.steps.forEach((x,k)=>{if(x.n>0)CK[c.id][k]=true});saveCK();renderChecklist(id)};
+  upd();
+}
+function renderNormal(open){
+  if(!PACK.data)return renderQRH();
+  const nc=PACK.data.qrh.normal;
+  $("#main").innerHTML=crumbs([["QRH","qrh"],["Normal checklists"]])+qrhTabs("nc")+`
+  <div class="nchips">${nc.map((c,i)=>{const p=ckProgress("nc-"+i,c.items.length);return `<a href="#qrh-nc-${i}" class="chip ${open===i?"on":""} ${p.d&&p.d>=c.items.length?"okc":""}">${esc(c.title)}</a>`}).join("")}</div>
+  ${open==null?`<p class="lead" style="margin-top:14px">Choose a checklist. Tap each line when done — it turns green.</p><button class="btn ghost" id="ncReset">Reset all normal checklists</button>`:ncView(open)}`;
+  if(open!=null)wireNC(open);
+  const r=$("#ncReset");if(r)r.onclick=()=>{nc.forEach((c,i)=>delete CK["nc-"+i]);saveCK();renderNormal(null)};
+}
+function ncView(i){const c=PACK.data.qrh.normal[i];const s=CK["nc-"+i]||{};
+  return `<div class="ncCard"><h2 class="ncTitle">${esc(c.title.toUpperCase())}</h2>
+  ${c.items.map((it,k)=>`<button class="ncItem ${s[k]?"done":""}" data-k="${k}"><span class="box">${s[k]?"✓":""}</span><span class="lk">${esc(it.k)}</span><span class="dots"></span><span class="lv">${esc(it.v)}</span></button>`).join("")}
+  <div class="result" id="ncDone">✓ ${esc(c.title)} checklist complete</div>
+  <div class="pager"><button class="btn ghost" id="ncR">Reset</button>${i<PACK.data.qrh.normal.length-1?`<a class="btn" href="#qrh-nc-${i+1}">${esc(PACK.data.qrh.normal[i+1].title)} →</a>`:""}</div></div>`}
+function wireNC(i){const c=PACK.data.qrh.normal[i];const key="nc-"+i;
+  const upd=()=>{const s=CK[key]||{};const d=c.items.filter((x,k)=>s[k]).length;$("#ncDone").className="result"+(d===c.items.length?" show pass":"")};
+  $("#main").querySelectorAll(".ncItem").forEach(b=>b.onclick=()=>{const k=b.dataset.k;CK[key]=CK[key]||{};CK[key][k]=!CK[key][k];saveCK();b.classList.toggle("done",CK[key][k]);b.querySelector(".box").textContent=CK[key][k]?"✓":"";if(navigator.vibrate)navigator.vibrate(15);upd()});
+  $("#ncR").onclick=()=>{delete CK[key];saveCK();renderNormal(i)};upd();
+}
+function renderMan(){
+  if(!PACK.data)return renderQRH();
+  const man=PACK.data.qrh.maneuvers;
+  $("#main").innerHTML=crumbs([["QRH","qrh"],["Maneuvers"]])+qrhTabs("man")+man.map(p=>`<details class="sec"><summary>${esc(p.page)} · ${esc((p.lines.find(l=>l.trim().length>3)||"").trim().slice(0,60))}</summary><div class="secBody"><pre class="layout">${esc(p.lines.join("\n"))}</pre></div></details>`).join("");
+}
+
+/* ---------- Data page ---------- */
+async function renderData(){
+  const d=PACK.data;let est="";
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();est=`${(e.usage/1e6).toFixed(1)} MB used on this device`}}catch(e){}
+  $("#main").innerHTML=crumbs([["Data pack"]])+`<h2 class="chTitle">Manuals data pack</h2>
+  ${d?`<div class="tip"><b>Installed.</b> ${d.qrh.nnc.length} NNCs · ${d.qrh.normal.length} normal checklists · ${d.lib.map(m=>m.name+" "+m.chapters.reduce((a,c)=>a+c.pages.length,0)+"p").join(" · ")}<br><small>${esc((d.meta&&d.meta.source)||"")} · imported ${d.meta&&d.meta.imported?new Date(d.meta.imported).toLocaleString():""} · ${est}</small></div>
+  <p>To update to a newer revision, import the new pack — it replaces this one.</p>`:""}
+  ${needPack("The QRH, library and FCTM Extend buttons")}
+  ${d?'<button class="btn ghost" id="packDel" style="margin-top:14px">Remove data pack from this device</button>':""}`;
+  wireImport();const x=$("#packDel");if(x)x.onclick=async()=>{await idbDel("pack");PACK.data=null;renderData();window.dispatchEvent(new Event("packchange"))};
+}
+
+/* ---------- router hook ---------- */
+window.STATION_route=function(id){
+  if(id==="qrh")return renderQRH(),true;
+  if(id==="qrh-normal")return renderNormal(null),true;
+  if(id==="qrh-man")return renderMan(),true;
+  let m=id.match(/^qrh-nc-(\d+)$/);if(m)return renderNormal(+m[1]),true;
+  if(id.startsWith("qrh-nnc-"))return renderChecklist(id.slice(4)),true;
+  if(id==="lib")return renderLibHome(),true;
+  if(id==="data")return renderData(),true;
+  m=id.match(/^lib-([a-z]+)-(\d+)-(\d+)$/);if(m){const h=pendingHL;pendingHL=null;return renderPage(m[1],+m[2],+m[3],h),true}
+  m=id.match(/^lib-([a-z]+)$/);if(m)return renderManual(m[1]),true;
+  return false;
+};
+window.STATION_ready=loadPack();
+})();

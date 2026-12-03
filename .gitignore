@@ -1,0 +1,5 @@
+# Manuals data packs are private to each pilot — never commit them.
+*pack*.json
+*pack*.json.gz
+*.pack
+*.pdf

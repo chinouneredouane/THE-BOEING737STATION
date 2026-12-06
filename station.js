@@ -281,10 +281,16 @@ function renderBookCh(kind,i){
   const chs=libChaptersMatching(mid,g.m);
   const pages=chs.map(([c,ci])=>`<div class="idxH">${esc(c.name)}</div><div class="pagelist">${dedupeTitles(c.pages).map(([t,pi])=>`<a href="#lib-${mid}-${ci}-${pi}"><span class="pl">${esc(c.pages[pi].l)}</span>${esc(t)}</a>`).join("")}</div>`).join("");
   const prev=L[i-1],next=L[i+1];
+  const ch0=chs.length?chs[0]:null;
+  const findPg=pg=>{if(!ch0)return -1;return ch0[0].pages.findIndex(p=>p.l&&p.l.replace(/\s+/g," ").endsWith(" "+pg))};
+  const topics=(g.topics||[]).map((t,n)=>{const pi=findPg(t.pg);return `<details class="sec" id="s-t${n}" ${n===0?"open":""}><summary>${esc(t.t)}</summary><div class="secBody"><ul>${t.p.map(x=>`<li>${x}</li>`).join("")}</ul>${origBtn(pi>=0?`#lib-${mid}-${ch0[1]}-${pi}`:null,"Original text — "+label+" "+(t.pg||""))}</div></details>`}).join("");
   $("#main").innerHTML=`<div class="eyebrow">${label} · ${i+1} of ${L.length}</div><h2 class="chTitle">${esc(g.t)}</h2>
-  ${keyBox(g.keys)}${lockNote()}
+  ${g.lead?`<p class="lead">${esc(g.lead)}</p>`:""}
+  ${g.topics?`<div class="chips">${g.topics.map((t,n)=>`<button class="chip" data-j="t${n}">${esc(t.t)}</button>`).join("")}<button class="chip" data-j="keys" style="border-color:var(--green);color:var(--green)">🔑 Key to keep</button></div>`:""}
+  ${g.topics?`<div id="s-keys">${keyBox(g.keys)}</div>`+topics:keyBox(g.keys)}${lockNote()}
   ${chs.length?`<div class="pager" style="justify-content:flex-start;margin:0 0 12px">${origBtn(`#lib-${mid}-${chs[0][1]}-0`,"Open original — start of section")}</div><details class="sec origIdx"><summary>📄 Original text — pages <small class="cnt">${chs.reduce((a,[c])=>a+c.pages.length,0)}</small></summary><div class="secBody">${pages}</div></details>`:""}
   <div class="pager">${prev?`<a class="btn ghost" href="#${kind}-${i-1}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#home">← Home</a>'}${next?`<a class="btn" href="#${kind}-${i+1}">${esc(next.t)} →</a>`:""}</div>`;
+  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth"});window.scrollBy(0,-60)}});
 }
 window.STATION_qrhSections=function(){
   if(!PACK.data)return [];const out=[];PACK.data.qrh.nnc.forEach(c=>{if(!out.find(x=>x.sec===c.sec))out.push({sec:c.sec,name:c.sec==="BC"?"Back cover (fire on ground, evacuation)":c.secName})});return out;

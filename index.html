@@ -231,6 +231,13 @@ pre.layout{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11.5px;l
 .flag.on.m{border-color:var(--amber);background:rgba(255,179,64,.08);color:var(--text)}.flag.on.m b{color:var(--amber)}
 .flag.on.o{border-color:var(--accent);background:rgba(76,194,255,.08);color:var(--text)}.flag.on.o b{color:var(--accent)}
 .flag.on.er{border-color:#ff9ad5;background:rgba(255,154,213,.07);color:var(--text)}.flag.on.er b{color:#ff9ad5}
+.spGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0 16px}
+.spBtn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.spBtn .ic{font-size:20px}.spBtn small{color:var(--muted);font-family:ui-monospace,monospace;font-size:10.5px}
+.spBtn:hover,.spBtn.on{border-color:var(--green);background:#14241b}
+.spCard summary span{flex:1}
+details.sec,#s-keys,.kn,.quiz{scroll-margin-top:70px}
+table.qt{font-size:13px;min-width:460px}table.qt tr{cursor:pointer}table.qt tr:hover td{background:var(--panel2)}table.qt td small{color:var(--muted)}
 .toolCard b{font-size:17px;display:block}.toolCard small{color:#c3cfdb}
 @media (max-width:860px){.top h1{font-size:13px}.prog{display:none}.topBtn.qrh{margin-left:auto}.topBtn.home{padding:6px 9px}.hl2{display:none}.top{gap:7px;padding-left:12px;padding-right:12px}.top h1{flex:none;overflow:visible}.net{max-width:84px;overflow:hidden;text-overflow:ellipsis;padding:4px 6px}}
 
@@ -665,7 +672,7 @@ function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|
 let NAVOPEN=null;
 function navGroupOf(h){
   if(/^ch\d/.test(h))return "fctm";
-  if(/^fcom/.test(h))return "fcom";
+  if(/^fcom/.test(h)||/^sp(-|$)/.test(h))return "fcom";
   if(/^qrh/.test(h))return "qrh";
   if(/^mmel/.test(h))return "mmel";
   if(/^afm/.test(h))return "afm";
@@ -681,7 +688,7 @@ function renderNav(filter=""){
   const qsecs=(window.STATION_qrhSections&&window.STATION_qrhSections())||[];
   const groups=[
    {id:"fctm",icon:"T",col:"var(--accent)",t:"FCTM",sub:"Training manual · 8 chapters",items:CH.map(c=>({h:c.id,n:c.n,t:c.title,done:state[c.id]&&state[c.id].best>=0.75,ch:c}))},
-   {id:"fcom",icon:"F",col:"var(--green)",t:"FCOM",sub:"Systems · procedures · limits",items:G.fcom.map(c=>({h:"fcom-"+c.k.toLowerCase(),n:c.k,t:c.t}))},
+   {id:"fcom",icon:"F",col:"var(--green)",t:"FCOM",sub:"Systems · procedures · limits",items:[{h:"sp",n:"⚡",t:"Supplementary Procedures — rapid access"}].concat(G.fcom.map(c=>({h:"fcom-"+c.k.toLowerCase(),n:c.k,t:c.t})))},
    {id:"qrh",icon:"⚡",col:"var(--amber)",t:"QRH",sub:"Normal & non-normal checklists",items:[{h:"qrh",n:"⚡",t:"Quick action & index"},{h:"qrh-normal",n:"N",t:"Normal checklists"}].concat(qsecs.map(q=>({h:"qrh-sec-"+q.sec,n:q.sec==="BC"?"BC":q.sec,t:q.name}))).concat([{h:"qrh-man",n:"M",t:"Maneuvers"}])},
    {id:"mmel",icon:"M",col:"var(--magenta)",t:"MMEL",sub:"Dispatch items by ATA",items:[{h:"mmel",n:"★",t:"How to use · search"}].concat(Object.keys(G.mmel.ataNames).map(a=>({h:"mmel-"+a,n:a,t:G.mmel.ataNames[a]})))},
    {id:"afm",icon:"A",col:"#ff9ad5",t:"AFM",sub:"Airplane Flight Manual",items:AT.afm.map((x,i)=>({h:"afm-"+i,n:i?(i<5?"S"+i:"Ap"):"0",t:x.t}))},
@@ -733,7 +740,7 @@ function renderHome(){
   <h2 class="chTitle">737 STATION</h2>
   <p class="lead">Eight chapters condensed into study notes with the key numbers, and a <b>chapter check</b> at the end of each. Score <b>75%</b> or more to mark a chapter complete. Your progress is kept in this browser.</p>
   <div class="tip"><b>How to navigate:</b> pick a chapter from the menu or a card below, expand any topic, jump straight to the check from the chapter's chips, and use the search box to find a topic (e.g. “flare”, “V1”, “holding”).</div>
-  <div class="homeTools"><a class="toolCard q" href="#qrh"><b>⚡ QRH</b><small>Normal & non-normal checklists — tap each action to tick it green</small></a><a class="toolCard l" href="#lib"><b>📚 Library</b><small>FCTM · FCOM · AFM · MMEL · W&amp;B — searchable, offline</small></a><a class="toolCard f" href="#fcom"><b>📘 FCOM guide</b><small>Key to keep + tap-to-page index</small></a><a class="toolCard m" href="#mmel"><b>📗 MMEL guide</b><small>Dispatch relief by ATA chapter</small></a></div>
+  <div class="homeTools"><a class="toolCard q" href="#qrh"><b>⚡ QRH</b><small>Normal & non-normal checklists — tap each action to tick it green</small></a><a class="toolCard l" href="#lib"><b>📚 Library</b><small>FCTM · FCOM · AFM · MMEL · W&amp;B — searchable, offline</small></a><a class="toolCard f" href="#fcom"><b>📘 FCOM guide</b><small>Key to keep + tap-to-page index</small></a><a class="toolCard q" href="#sp"><b>⚡ Supplementary</b><small>Cold/hot weather, turbulence, windshear, starts, no-FMC…</small></a><a class="toolCard l" href="#afm-1"><b>📕 AFM limits</b><small>Every certified limit, explained</small></a><a class="toolCard m" href="#mmel"><b>📗 MMEL guide</b><small>Dispatch relief by ATA chapter</small></a></div>
   ${window.STATION_hasPack&&window.STATION_hasPack()?"":'<div class="tip"><b>First use:</b> enter the crew password to unlock the QRH, Library and Extend buttons. <a href="#data">Unlock now →</a></div>'}
   <div class="home-grid">${CH.map(c=>{const s=state[c.id];return `<a class="card" href="#${c.id}"><div class="eyebrow">Chapter ${c.n}</div><h4>${c.title}</h4><p>${c.short}</p><div class="st ${s&&s.best>=.75?"ok":""}">${s?(s.best>=.75?"✓ Passed · ":"Best: ")+Math.round(s.best*100)+"%":c.quiz.length+" questions · not started"}</div></a>`}).join("")}</div>
   <p style="margin-top:22px;color:var(--muted);font-size:14px">${done} of ${CH.length} chapters complete. ${done?'<button class="btn ghost" id="reset" style="margin-left:8px;padding:6px 12px;font-size:13px">Reset progress</button>':""}</p>
@@ -897,6 +904,6 @@ checkCache();
 <script src="guides.js"></script>
 <script src="atlas.js"></script>
 <script src="station.js"></script>
-<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man","fcom","mmel"].includes(h)||/^(qrh|lib|fcom|mmel|afm|wb)-/.test(h)||!h)route()});</script>
+<script>window.addEventListener("packchange",()=>{const h=(location.hash||"#home").slice(1);if(["home","qrh","lib","data","qrh-normal","qrh-man","fcom","mmel","sp"].includes(h)||/^(qrh|lib|fcom|mmel|afm|wb|sp)-/.test(h)||!h)route()});</script>
 </body>
 </html>

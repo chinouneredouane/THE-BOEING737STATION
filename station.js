@@ -272,7 +272,7 @@ function renderFcomCh(k){
   <div id="s-keys">${keyBox(g.keys)}</div>${lockNote()}${idx}
   <div class="pager">${prev?`<a class="btn ghost" href="#fcom-${prev.k.toLowerCase()}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#home">← Home</a>'}${next?`<a class="btn" href="#fcom-${next.k.toLowerCase()}">${esc(next.t)} →</a>`:""}</div>`;
   $("#main").querySelectorAll("[data-hl]").forEach(a=>a.onclick=()=>{pendingHL=a.dataset.hl});
-  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth"});window.scrollBy(0,-60)}});
+  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"})}});
 }
 function libChaptersMatching(mid,re){const m=manual(mid);if(!m)return [];return m.chapters.map((c,ci)=>[c,ci]).filter(([c])=>re.test(c.name))}
 function renderBookCh(kind,i){
@@ -290,7 +290,7 @@ function renderBookCh(kind,i){
   ${g.topics?`<div id="s-keys">${keyBox(g.keys)}</div>`+topics:keyBox(g.keys)}${lockNote()}
   ${chs.length?`<div class="pager" style="justify-content:flex-start;margin:0 0 12px">${origBtn(`#lib-${mid}-${chs[0][1]}-0`,"Open original — start of section")}</div><details class="sec origIdx"><summary>📄 Original text — pages <small class="cnt">${chs.reduce((a,[c])=>a+c.pages.length,0)}</small></summary><div class="secBody">${pages}</div></details>`:""}
   <div class="pager">${prev?`<a class="btn ghost" href="#${kind}-${i-1}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#home">← Home</a>'}${next?`<a class="btn" href="#${kind}-${i+1}">${esc(next.t)} →</a>`:""}</div>`;
-  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth"});window.scrollBy(0,-60)}});
+  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"})}});
 }
 window.STATION_qrhSections=function(){
   if(!PACK.data)return [];const out=[];PACK.data.qrh.nnc.forEach(c=>{if(!out.find(x=>x.sec===c.sec))out.push({sec:c.sec,name:c.sec==="BC"?"Back cover (fire on ground, evacuation)":c.secName})});return out;
@@ -324,6 +324,7 @@ function renderMmelAta(a){
   const groups=[];list.forEach(([c,i])=>{let g=groups.find(x=>x.n===c.n);if(!g){g={n:c.n,items:[]};groups.push(g)}g.items.push([c,i])});
   $("#main").innerHTML=crumbs([["MMEL guide","mmel"],["ATA "+a]])+`<div class="eyebrow">MMEL · ATA ${a} · 737-800 / -900</div><h2 class="chTitle">${esc(A.ataNames[a])}</h2>
   ${keyBox(A.ata[a]||[])}${lockNote(1)}
+  <details class="sec" id="qtab"><summary>📋 Quick table — all ATA ${a} items at a glance <small class="cnt">${list.length}</small></summary><div class="secBody" style="overflow-x:auto"><table class="qt"><tr><th>Item</th><th>Cat</th><th>Inst</th><th>Req</th><th>Proc.</th></tr>${list.map(([c,i])=>`<tr onclick="location.hash='mmel-${a}-${i}'"><td><span class="pl">${esc(c.s)}</span> ${esc(c.n)}${c.v?`<br><small>${esc(c.v.slice(0,70))}</small>`:""}</td><td><span class="cat c${c.c}">${c.c}</span></td><td class="v">${esc(c.i)}</td><td class="v">${esc(c.q)}</td><td>${c.f.map(x=>`<span class="bdg ${x==="M"?"m":"o"}">(${x})</span>`).join(" ")}${c.er?' <span class="bdg er">ER</span>':""}</td></tr>`).join("")}</table></div></details>
   <input class="search" id="ataQ" placeholder="Filter ATA ${a} items…">
   <div class="legend">${badges({c:"C",f:["M","O"],er:true})} <small>Cat = repair interval · (M) maintenance action · (O) crew procedure</small></div>
   <div id="ataList">${groups.map(g=>`<details class="sec" ${groups.length<6?"open":""}><summary>${esc(g.n)} <small class="cnt">${g.items.length}</small></summary><div class="secBody">${g.items.map(([c,i])=>itemRow(c,i)).join("")}</div></details>`).join("")||'<p class="more">No 737-800/-900 items in this chapter.</p>'}</div>
@@ -364,6 +365,24 @@ function renderMmelItem(a,i){
   const op=$("#openPg");if(op)op.onclick=()=>{pendingHL=c.s};
   upd();
 }
+
+/* ---------- Supplementary Procedures (rapid access) ---------- */
+function renderSP(open){
+  const L=(window.ATLAS&&ATLAS.sp)||[];const f=manual("fcom");const ci=f?f.chapters.findIndex(x=>x.id==="SP"):-1;const ch=ci>=0?f.chapters[ci]:null;
+  const link=pg=>{if(!ch)return null;const pi=ch.pages.findIndex(p=>p.l===pg);return pi>=0?`#lib-fcom-${ci}-${pi}`:null};
+  $("#main").innerHTML=`<div class="eyebrow">FCOM · Chapter SP · rapid access</div><h2 class="chTitle">Supplementary Procedures</h2>
+  <p class="lead">Procedures used only when the situation calls for them. Tap a situation — numbers and actions first, original FCOM text one tap away.</p>
+  <input class="search" id="spQ" placeholder="Find a situation (ice, turbulence, start, N1, RNP…)">
+  <div class="spGrid">${L.map((x,i)=>`<button class="spBtn ${open===i?"on":""}" data-i="${i}"><span class="ic">${x.ic}</span><span>${esc(x.t)}</span><small>${esc(x.s)}</small></button>`).join("")}</div>
+  <div id="spCards">${L.map((x,i)=>`<details class="sec spCard" id="s-sp${i}" ${open===i?"open":""}><summary><span>${x.ic} ${esc(x.t)}</span><small class="cnt">${esc(x.pg)}</small></summary><div class="secBody"><ul>${x.p.map(y=>`<li>${y}</li>`).join("")}</ul>${origBtn(link(x.pg),"Original text — FCOM "+x.pg)}</div></details>`).join("")}</div>
+  ${lockNote()}
+  <div class="pager"><a class="btn ghost" href="#fcom-sp">FCOM SP chapter index →</a><a class="btn" href="#fcom-l">Limitations →</a></div>`;
+  const go=i=>{const d=document.getElementById("s-sp"+i);document.querySelectorAll(".spCard").forEach(x=>{if(x!==d)x.open=false});d.open=true;document.querySelectorAll(".spBtn").forEach(b=>b.classList.toggle("on",+b.dataset.i===i));d.scrollIntoView({behavior:"smooth",block:"start"})};
+  $("#main").querySelectorAll(".spBtn").forEach(b=>b.onclick=()=>go(+b.dataset.i));
+  const q=$("#spQ");q.oninput=()=>{const v=q.value.toLowerCase();L.forEach((x,i)=>{const hit=!v||(x.t+" "+x.p.join(" ")).toLowerCase().includes(v);document.querySelector(`.spBtn[data-i="${i}"]`).style.display=hit?"":"none";document.getElementById("s-sp"+i).style.display=hit?"":"none"})};
+  if(open!=null)setTimeout(()=>go(open),50);
+}
+
 /* ---------- router hook ---------- */
 window.STATION_route=function(id){
   if(id==="qrh")return renderQRH(),true;
@@ -373,6 +392,8 @@ window.STATION_route=function(id){
   if(id.startsWith("qrh-nnc-"))return renderChecklist(id.slice(4)),true;
   if(id==="lib")return renderLibHome(),true;
   if(id==="fcom")return renderFcomHome(),true;
+  if(id==="sp")return renderSP(null),true;
+  m=id.match(/^sp-(\d+)$/);if(m)return renderSP(+m[1]),true;
   if(id==="mmel")return renderMmelHome(),true;
   m=id.match(/^fcom-([a-z0-9]+)$/);if(m)return renderFcomCh(m[1]),true;
   m=id.match(/^mmel-(\d{2})$/);if(m)return renderMmelAta(m[1]),true;

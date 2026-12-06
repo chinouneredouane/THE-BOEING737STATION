@@ -43,10 +43,28 @@ async function unlockPack(pw){
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
   let plain;try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ct)}catch(e){throw new Error("Wrong password.")}
   const file=new File([plain],"pack.json.gz");
-  return importFile(file);
+  const r=await importFile(file);
+  unlockSlides(pw).catch(()=>{});
+  return r;
 }
 const PUB={mmel:null,cards:null};
 fetch("mmel.json").then(r=>r.ok?r.json():null).then(d=>{if(d){PUB.mmel=d.lib;PUB.cards=d.cards;window.dispatchEvent(new Event("packchange"))}}).catch(()=>{});
+/* ---- performance slides (encrypted) ---- */
+let SLIDES=null;
+async function loadSlides(){if(SLIDES)return SLIDES;try{const d=await idbGet("perf");if(d&&d.pages)SLIDES=d.pages}catch(e){}if(!SLIDES&&window.STATION_EMBED&&window.STATION_EMBED.perf)SLIDES=window.STATION_EMBED.perf;return SLIDES}
+async function decryptFile(url,pw){
+  const res=await fetch(url,{cache:"no-cache"}).catch(()=>null)||await caches.match(url);
+  if(!res||!res.ok)throw new Error("Could not download "+url+". Connect to the internet once and retry.");
+  const b=new Uint8Array(await res.arrayBuffer());
+  const salt=b.slice(4,20),iv=b.slice(20,32),ct=b.slice(32);
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw.trim().toUpperCase()),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  let plain;try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ct)}catch(e){throw new Error("Wrong password.")}
+  const ds=new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(ds).text());
+}
+async function unlockSlides(pw){const d=await decryptFile("perf.enc",pw);await idbSet("perf",{pages:d.pages});SLIDES=d.pages;return d}
+window.STATION_unlockSlides=unlockSlides;
 function manual(id){const m=PACK.data&&PACK.data.lib.find(m=>m.id===id);if(m)return m;if(id==="mmel")return PUB.mmel;return null}
 
 /* ---------- checklist state ---------- */
@@ -383,6 +401,51 @@ function renderSP(open){
   if(open!=null)setTimeout(()=>go(open),50);
 }
 
+
+/* ---------- PERFORMANCE chapter ---------- */
+function perfThumbs(sl){return `<div class="thumbs">${sl.map(n=>SLIDES&&SLIDES[n]?`<button class="thumb" data-n="${n}"><img loading="lazy" alt="Slide ${n}" src="data:image/jpeg;base64,${SLIDES[n]}"><span>${n}</span></button>`:`<span class="thumb lock">🔒 ${n}</span>`).join("")}</div>`}
+function slideUnlockBox(){return SLIDES?"":`<div class="emptyPack" style="margin:10px 0 18px"><div class="bigIcon">🖼️</div><h3>Unlock the course slides</h3><p>The 94 diagram slides are encrypted. Enter the crew password once — they're saved on this device for offline use.</p><form id="slF" class="unlock"><input id="slPw" type="password" placeholder="Crew password" class="search" autocapitalize="characters"><button class="btn" type="submit">Unlock slides</button></form><div id="slMsg" class="packMsg"></div></div>`}
+function wireSlideUnlock(again){const f=$("#slF");if(!f)return;f.onsubmit=async e=>{e.preventDefault();$("#slMsg").textContent="Unlocking slides… (a few seconds)";try{await unlockSlides($("#slPw").value);again()}catch(err){$("#slMsg").innerHTML=`<span style="color:var(--red)">${esc(err.message)}</span>`}}}
+let ZOOM={list:[],i:0};
+function openZoom(list,i){ZOOM={list,i};let z=$("#zoomer");if(!z){z=document.createElement("div");z.id="zoomer";z.innerHTML=`<img id="zImg" alt=""><div class="zBar"><button id="zPrev" aria-label="Previous">‹</button><span id="zCap"></span><button id="zNext" aria-label="Next">›</button></div><div class="zHint">Tap to return</div>`;document.body.appendChild(z);
+  z.onclick=e=>{if(e.target.closest(".zBar"))return;closeZoom()};
+  $("#zPrev").onclick=e=>{e.stopPropagation();stepZoom(-1)};$("#zNext").onclick=e=>{e.stopPropagation();stepZoom(1)};
+  let x0=null;z.addEventListener("touchstart",e=>{if(e.touches.length===1)x0=e.touches[0].clientX},{passive:true});
+  z.addEventListener("touchend",e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>60){e.preventDefault();stepZoom(dx<0?1:-1)}x0=null});
+  document.addEventListener("keydown",e=>{if(!$("#zoomer")||!$("#zoomer").classList.contains("show"))return;if(e.key==="Escape")closeZoom();if(e.key==="ArrowRight")stepZoom(1);if(e.key==="ArrowLeft")stepZoom(-1)});}
+  showZoom();z.classList.add("show");document.body.style.overflow="hidden";try{if(z.requestFullscreen&&!document.fullscreenElement)z.requestFullscreen().catch(()=>{})}catch(e){}}
+function showZoom(){const n=ZOOM.list[ZOOM.i];$("#zImg").src="data:image/jpeg;base64,"+SLIDES[n];$("#zCap").textContent=`Slide ${n} · ${ZOOM.i+1}/${ZOOM.list.length}`}
+function stepZoom(d){ZOOM.i=(ZOOM.i+d+ZOOM.list.length)%ZOOM.list.length;showZoom()}
+function closeZoom(){const z=$("#zoomer");if(z)z.classList.remove("show");document.body.style.overflow="";try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}
+function wireThumbs(){$("#main").querySelectorAll(".thumbs").forEach(t=>{const list=[...t.querySelectorAll(".thumb[data-n]")].map(b=>+b.dataset.n);t.querySelectorAll(".thumb[data-n]").forEach((b,k)=>b.onclick=()=>openZoom(list,k))})}
+async function renderPerfHome(){
+  await loadSlides();const P=window.PERF;if(!P)return;
+  $("#main").innerHTML=`<div class="eyebrow">Boeing 737-800 NG · Performance</div><h2 class="chTitle">Performance</h2>
+  <p class="lead">Why your takeoff and landing weights are what they are — speeds, runway, climb, thrust, en-route and landing rules, with the course diagrams. Tap any diagram to see it full screen; tap again to come back.</p>
+  ${slideUnlockBox()}
+  <div class="perfGrid">${P.parts.map((x,i)=>`<a class="perfCard" href="#perf-${i}"><span class="ic">${x.ic}</span><b>${esc(x.t)}</b><small>${esc(x.lead)}</small><em>${x.topics.length} topics · ${x.topics.reduce((a,t)=>a+t.sl.length,0)} diagrams</em></a>`).join("")}</div>
+  <a class="btn" href="#perf-quiz" style="margin-top:16px;display:inline-block">✎ Performance check — ${P.quiz.length} questions</a>
+  <p class="src">Source: ${esc(P.src)}. The course contents also list "Performance data 738NG" and "Runway reports" chapters, which are not in this file.</p>`;
+  wireSlideUnlock(renderPerfHome);
+}
+async function renderPerfPart(i){
+  await loadSlides();const P=window.PERF;const x=P.parts[i];if(!x)return renderPerfHome();
+  const prev=P.parts[i-1],next=P.parts[i+1];
+  $("#main").innerHTML=`<div class="eyebrow">Performance · ${i+1} of ${P.parts.length}</div><h2 class="chTitle">${x.ic} ${esc(x.t)}</h2><p class="lead">${esc(x.lead)}</p>
+  <div class="chips">${x.topics.map((t,n)=>`<button class="chip" data-j="t${n}">${esc(t.t)}</button>`).join("")}</div>
+  ${slideUnlockBox()}
+  ${x.topics.map((t,n)=>`<details class="sec" id="s-t${n}" ${n===0?"open":""}><summary>${esc(t.t)} <small class="cnt">${t.sl.length} 🖼️</small></summary><div class="secBody"><ul>${t.p.map(y=>`<li>${y}</li>`).join("")}</ul>${perfThumbs(t.sl)}</div></details>`).join("")}
+  <div class="pager">${prev?`<a class="btn ghost" href="#perf-${i-1}">← ${esc(prev.t)}</a>`:'<a class="btn ghost" href="#perf">← Performance</a>'}${next?`<a class="btn" href="#perf-${i+1}">${esc(next.t)} →</a>`:'<a class="btn" href="#perf-quiz">✎ Performance check →</a>'}</div>`;
+  wireThumbs();wireSlideUnlock(()=>renderPerfPart(i));
+  $("#main").querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{const el=document.getElementById("s-"+b.dataset.j);if(el){el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"})}});
+}
+function renderPerfQuiz(){
+  const P=window.PERF;let ans=0,ok=0;
+  $("#main").innerHTML=`<div class="eyebrow">Performance</div><h2 class="chTitle">✎ Performance check</h2><div class="quiz" id="s-quiz"><div class="qhead"><h3>${P.quiz.length} questions</h3><span class="score" id="score">0 / ${P.quiz.length}</span></div><div id="qs">${P.quiz.map((q,qi)=>`<div class="q" data-q="${qi}"><div class="qtext"><span class="n">Q${qi+1}</span>${q.q}</div>${q.o.map((o,k)=>`<button class="opt" data-k="${k}">${o}</button>`).join("")}<div class="expl"></div></div>`).join("")}</div><div class="result" id="result"></div></div>
+  <div class="pager"><a class="btn ghost" href="#perf">← Performance</a><button class="btn" onclick="location.hash='perf-quiz';window.dispatchEvent(new HashChangeEvent('hashchange'))">Retry</button></div>`;
+  $("#qs").querySelectorAll(".q").forEach(div=>{const q=P.quiz[+div.dataset.q];div.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{const k=+b.dataset.k,good=k===q.a;div.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.k===q.a)x.classList.add("correct")});if(!good)b.classList.add("wrong");const ex=div.querySelector(".expl");ex.innerHTML=(good?"<b style='color:var(--green)'>Correct.</b> ":"<b style='color:var(--red)'>Not quite.</b> ")+q.e;ex.classList.add("show");ans++;if(good)ok++;$("#score").textContent=`${ok} / ${P.quiz.length}`;if(ans===P.quiz.length){const pct=ok/P.quiz.length;const r=$("#result");r.className="result show "+(pct>=.75?"pass":"fail");r.textContent=`${Math.round(pct*100)}% — ${pct>=.75?"well done.":"review the parts you missed and retry."}`}})});
+}
+
 /* ---------- router hook ---------- */
 window.STATION_route=function(id){
   if(id==="qrh")return renderQRH(),true;
@@ -393,6 +456,9 @@ window.STATION_route=function(id){
   if(id==="lib")return renderLibHome(),true;
   if(id==="fcom")return renderFcomHome(),true;
   if(id==="sp")return renderSP(null),true;
+  if(id==="perf")return renderPerfHome(),true;
+  if(id==="perf-quiz")return renderPerfQuiz(),true;
+  m=id.match(/^perf-(\d+)$/);if(m)return renderPerfPart(+m[1]),true;
   m=id.match(/^sp-(\d+)$/);if(m)return renderSP(+m[1]),true;
   if(id==="mmel")return renderMmelHome(),true;
   m=id.match(/^fcom-([a-z0-9]+)$/);if(m)return renderFcomCh(m[1]),true;

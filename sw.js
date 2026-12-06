@@ -1,7 +1,7 @@
 // 737 NG FCTM — offline service worker.
 // Bump VERSION whenever any app file changes so installed copies update.
-const VERSION = "fctm-v13";
-const FILES = ["./", "./index.html", "./guides.js", "./atlas.js", "./station.js", "./pack.enc", "./mmel.json", "./sw.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
+const VERSION = "fctm-v14";
+const FILES = ["./", "./index.html", "./guides.js", "./atlas.js", "./perf.js", "./perf.enc", "./station.js", "./pack.enc", "./mmel.json", "./sw.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 async function precache() {
   const cache = await caches.open(VERSION);
